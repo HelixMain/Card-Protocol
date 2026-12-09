@@ -334,6 +334,123 @@
      }
     }
    }
+  },
+  "networks": {
+   "$comment": "business-card/0.2 tier annex section 12. Restored from 1353d5f after be74080 dropped it.",
+   "additionalProperties": true,
+   "description": "How the outside world reaches the card's agent, keyed by purpose. Private keys MUST NEVER appear anywhere in this map.",
+   "properties": {
+    "voice": {
+     "additionalProperties": true,
+     "description": "Voice-call pointer. Shape mirrors the verified Meshenger contact JSON. networks.voice is public tier.",
+     "properties": {
+      "addresses": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "Dialable addresses (Meshenger: TCP 10001)."
+      },
+      "protocol": {
+       "type": "string",
+       "description": "\"meshenger\" is the 0.2-defined voice protocol."
+      },
+      "public_key": {
+       "type": "string",
+       "pattern": "^[0-9a-f]+$",
+       "description": "Hex ed25519 identity proof. Public by design."
+      },
+      "visibility": {
+       "type": "string",
+       "enum": [
+        "public",
+        "authorized"
+       ],
+       "default": "public"
+      }
+     },
+     "propertyNames": {
+      "pattern": "^(?!.*private_key).*$"
+     },
+     "required": [
+      "protocol",
+      "public_key",
+      "addresses"
+     ],
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "infrastructure": {
+   "$comment": "business-card/0.2 tier annex section 13. Restored from 1353d5f after be74080 dropped it.",
+   "additionalProperties": true,
+   "description": "Where the card's agent runs. Operator knowledge; authorized tier. No secrets — credentials live in the vault, never here.",
+   "properties": {
+    "deployments": {
+     "items": {
+      "additionalProperties": true,
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "provider": {
+        "type": "string",
+        "description": "Free-form operator label."
+       },
+       "region": {
+        "type": "string"
+       },
+       "sandbox": {
+        "type": "string",
+        "description": "Sandbox substrate label, e.g. docker+gvisor, openshell."
+       }
+      },
+      "required": [
+       "id",
+       "provider",
+       "sandbox"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  },
+  "tier_hashes": {
+   "$comment": "business-card/0.2 tier annex section 6, as corrected by the tier_hashes-is-derived decision: tier_hashes is derived by tierViews() alongside the views, never stored in card JSON or CARD.md frontmatter, and not part of the card hash. This property only describes the shape when a caller supplies derived hashes out of band for validation; a stored 0.2 card normally has no tier_hashes key and must validate without it.",
+   "additionalProperties": false,
+   "description": "SHA-256 of each tier view's canonical PLAINTEXT JSON (tier-annex-0.2 section 6). Derived, not stored; optional validation metadata only.",
+   "properties": {
+    "authorized": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "owner": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "public": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    }
+   },
+   "required": [
+    "public",
+    "authorized",
+    "owner"
+   ],
+   "type": "object"
+  },
+  "format": {
+   "$comment": "Validation metadata only, never a stored card key. business-card/0.2 is the current normative format (0.1 is legacy, still readable); annex R5: `format` is frontmatter-only and is not restored into JSON. A validator may pass the frontmatter format in for validation; it MUST be stripped before canonicalization/hashing. Restored from 1353d5f after be74080 dropped it.",
+   "description": "Supplied by the parser from CARD.md frontmatter for validation only. Not part of the canonical card: validators MUST strip it before canonicalization/hashing.",
+   "enum": [
+    "business-card/0.1",
+    "business-card/0.2"
+   ],
+   "type": "string"
   }
  },
  "required": [
