@@ -122,8 +122,9 @@ canonical JSON bytes:
 
 For `public` the plaintext and the published bytes are the same thing.
 For `authorized` and `owner` they diverge: the published bytes are the
-encrypted envelope (§9). The frontmatter commits the plaintext hashes;
-ciphertext hashes live in the envelope as retrieval addresses.
+encrypted envelope (§9). The tier hashes are the plaintext hashes; they are derived
+from the card, not stored in it (see below). Ciphertext hashes live in the
+envelope as retrieval addresses.
 
 ### Decision record
 
@@ -137,19 +138,29 @@ a valid envelope. Had the frontmatter committed only ciphertext hashes,
 content verification would require decryption first and a malicious
 publisher could serve validly-encrypted wrong plaintext undetected.
 
-The card's hash chain commits to all three: the 0.2 frontmatter carries
+`tier_hashes` is derived, not stored. `tierViews()` (TypeScript and Python)
+computes the three views and returns `tier_hashes` **alongside** them; it does
+not write `tier_hashes` into the card JSON or the CARD.md frontmatter. A
+reader who needs the tier hashes derives them again from the card, or
+receives them out of band (for example in an envelope, section 7).
 
-```yaml
-tier_hashes:
-  public: "sha256:<hex>"
-  authorized: "sha256:<hex>"
-  owner: "sha256:<hex>"
-```
+So the card `hash` does **not** include `tier_hashes`. The dependency is
+one-way: each tier view includes the card's `hash` (frontmatter is public,
+section 3), and nothing flows back from the tier hashes into the card. There
+is no hash cycle.
 
-and the card `hash` is computed over canonical JSON that includes
-`tier_hashes`. Any mutation to any tier changes the card hash; the
-`previous_hash` lineage is preserved. A verifier can check a single view
-against its hash without seeing the other tiers.
+Any mutation to any tier changes that tier's view and so its tier hash. It
+also changes the card `hash`, because the changed field is part of the card
+itself, not because the tier hash is inside it. The `previous_hash` lineage
+is preserved. A verifier can check a single view against its tier hash
+without seeing the other tiers.
+
+> Change note: an earlier draft of this section said the 0.2 frontmatter
+> carries `tier_hashes` and "the card `hash` is computed over canonical JSON
+> that includes `tier_hashes`". That did not match the implementation and
+> would create a cycle (views include `card.hash`; if the card hash included
+> `tier_hashes`, each would depend on the other). Corrected to match the
+> code.
 
 ## 7. Envelope format
 
@@ -188,8 +199,9 @@ Rules:
 1. **Two modes, one format.** Small views embed `ciphertext` inline.
    Large views store the ciphertext as an external blob and carry `blob`
    with its content hash and retrieval URIs. Never both.
-2. **`view_hash` is mandatory** and MUST equal the card frontmatter's
-   `tier_hashes[tier]`. A reader verifies this *after* decryption, without
+2. **`view_hash` is mandatory** and MUST equal `tier_hashes[tier]`, derived
+   from the card by `tierViews()` (section 6: derived, not stored). A reader verifies
+   this *after* decryption, without
    consulting the card.
 3. **Multi-recipient via key wrapping.** A random content key encrypts the
    payload; the content key is wrapped once per recipient with that
