@@ -1,4 +1,4 @@
-# CARD.md Protocol — `business-card/0.1`
+# CARD.md Protocol — `business-card/0.2`
 
 The open standard for versioned, hash-chained, agent-readable business identity cards.
 
@@ -12,13 +12,13 @@ This repo holds the **protocol**, not any company's implementation of it. Compan
 |---|---|
 | `spec/business-card-spec.md` | The standard: frontmatter, Acting layer, Sound, canonicalization, mutation, conformance |
 | `schema/business-card.schema.json` | JSON Schema for the card JSON (validators, codegen) |
-| `implementations/typescript/` | Canonicalization, SHA-256 hash chain, CARD.md emitter / parser / verifier, 14-test suite (`@card-protocol/core`) |
+| `implementations/typescript/` | Canonicalization, SHA-256 hash chain, CARD.md emitter / parser / verifier, test suite (`@card-protocol/core`) |
 | `implementations/python/` | Canonical JSON (byte-identical with the TypeScript implementation) |
 | `conformance/fixtures/` | Minimal valid card fixture for cross-implementation checks |
 
 ## The rules, briefly
 
-- `format: business-card/0.1`. Frontmatter carries `version`, `previous_hash`, `hash`, `acting_hash`, `status` (`draft` | `owner-confirmed` | `live`).
+- `format: business-card/0.2` (current normative version; the emitter writes 0.2, and the parser still accepts legacy `business-card/0.1` cards on read). Frontmatter carries `version`, `previous_hash`, `hash`, `acting_hash`, `status` (`draft` | `owner-confirmed` | `live`).
 - The Acting layer (Identity, Voice, Sound, Offer, Operations, Policy, Handoff, Knowledge, Provenance) is quotable. The Appendix is not.
 - Real SHA-256 `hash` and `acting_hash`. `pending` is never a hash.
 - Canonicalization: strip `hash` and `_`-prefixed fields → normalize integral floats → prune empty arrays/objects bottom-up → sort keys → compact JSON. Every implementation must produce byte-identical bytes.
@@ -28,7 +28,7 @@ This repo holds the **protocol**, not any company's implementation of it. Compan
 
 ## Conformance
 
-A file claiming `business-card/0.1` must carry real hashes, keep section order, record sound assets as content hashes with honest states, round-trip Markdown↔JSON losslessly under the canonicalization rules, and never place Appendix content where an agent could quote it as fact.
+A file claiming `business-card/0.2` must carry real hashes, keep section order, record sound assets as content hashes with honest states, round-trip Markdown↔JSON losslessly under the canonicalization rules, and never place Appendix content where an agent could quote it as fact. Legacy `business-card/0.1` cards remain readable, but new cards are written as 0.2.
 
 ## License
 
