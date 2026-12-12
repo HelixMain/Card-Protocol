@@ -40,7 +40,7 @@ def main() -> int:
 
     sys.path.insert(0, str(PY))
     from tiers import tier_views  # noqa: E402
-    from canonical import canonical_json  # noqa: E402
+    from canonical import canonical_bytes  # noqa: E402
 
     card = json.loads(FIXTURE.read_text())
     py = tier_views(card)
@@ -48,7 +48,7 @@ def main() -> int:
     ok = True
     for t in TIERS:
         ts_bytes = Path(f"/tmp/ts_tier_{t}.json").read_text()
-        py_bytes = canonical_json(py[t])
+        py_bytes = canonical_bytes(py[t])
         same = ts_bytes == py_bytes
         h = hashlib.sha256(py_bytes.encode()).hexdigest()
         hash_ok = h == py["tier_hashes"][t] == ts_hashes[t]

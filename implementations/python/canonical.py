@@ -39,11 +39,21 @@ def _prune(v):
     return v
 
 
+def canonical_bytes(value):
+    """Canonical serialization that keeps every top-level key.
+
+    Used where the value is not a whole card — e.g. a 0.2 tier view, which
+    carries the card's `hash` as public integrity metadata (tier-annex-0.2
+    §3). Mirrors TypeScript `canonicalJson`, which does not strip keys.
+    """
+    return json.dumps(_prune(_canon_numbers(value)), sort_keys=True, separators=(",", ":"))
+
+
 def canonical_json(card: dict) -> str:
-    body = _canon_numbers(
-        {k: v for k, v in card.items() if k != "hash" and not k.startswith("_")}
-    )
-    return json.dumps(_prune(body), sort_keys=True, separators=(",", ":"))
+    """Canonical JSON of a card: strips the card's own `hash` and `_`-prefixed
+    ephemeral fields (spec: Canonicalization, rule 1), then canonical_bytes."""
+    body = {k: v for k, v in card.items() if k != "hash" and not k.startswith("_")}
+    return canonical_bytes(body)
 
 
 def canonical_hash(card: dict) -> str:

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 
-from canonical import canonical_json
+from canonical import canonical_bytes
 
 PUBLIC_OPERATION_KEYS = (
     "hours",
@@ -73,7 +73,7 @@ def _provenance_summary(card):
 
 
 def _view_hash(view) -> str:
-    return hashlib.sha256(canonical_json(view).encode()).hexdigest()
+    return hashlib.sha256(canonical_bytes(view).encode()).hexdigest()
 
 
 def tier_views(card: dict) -> dict:
