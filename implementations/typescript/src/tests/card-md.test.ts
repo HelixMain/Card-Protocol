@@ -233,3 +233,7 @@ test("minimal valid card validates against schema", () => {
   const ok = validate(minimal);
   assert.equal(ok, true, "schema errors: " + JSON.stringify(validate.errors, null, 2));
 });
+
+test("canonical JSON escapes DEL (0x7f) exactly as Python's ensure_ascii does", () => {
+  assert.equal(canonicalJson({ s: "a\u007fb\u0001" }), '{"s":"a\\u007fb\\u0001"}');
+});
