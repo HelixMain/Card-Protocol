@@ -17,9 +17,9 @@ in the hasher.
 | `canonicalJson` | `implementations/typescript/src/business-md.ts:11` | Shape only: rejects non-finite numbers, prunes empty objects/arrays bottom-up | Card schema, tiers, secrets |
 | `cardHash` | `implementations/typescript/src/business-md.ts:73` | None beyond canonicalization; strips `hash` and `_`-prefixed keys from its own input | Card schema; hash is a fingerprint, not an approval |
 | `actingHash` | `implementations/typescript/src/card-md.ts:31` | Keys fixed to the seven acting keys; never reads `field_provenance` or `ports` | Whether those claims are true |
-| `emitCardMd` | `implementations/typescript/src/card-md.ts:155` | None: it renders the card it is given, so round-trips cannot lose data | Schema validation and `findSecretMaterial` before publishing |
+| `emitCardMd` | `implementations/typescript/src/card-md.ts:228` | None: it renders the card it is given, so round-trips cannot lose data | Schema validation and `findSecretMaterial` before publishing |
 | `parseCardMd` | `implementations/typescript/src/card-md-parse.ts:219` | Rejects any `format` other than `business-card/0.1` or `0.2`; tolerates legacy labels | Hash and `acting_hash` (see `verifyCardMd`) |
-| `verifyCardMd` | `implementations/typescript/src/card-md-parse.ts:514` | Recomputes `acting_hash` first, then `hash`, and returns `{ok, reason}`; never throws on a bad document | Tier hashes, schema, secrets |
+| `verifyCardMd` | `implementations/typescript/src/card-md-parse.ts:525` | Recomputes `acting_hash` first, then `hash`, and returns `{ok, reason}`; never throws on a bad document | Tier hashes, schema, secrets |
 | `tierViews` | `implementations/typescript/src/tiers.ts:100` | Requires `card.id`, otherwise throws | That the input card was hash-verified |
 | `verifyTierHash` | `implementations/typescript/src/tiers.ts:153` | Canonical-hashes the view it is given and compares | That the view is decrypted from the right tier |
 | `validateCredentialRef` | `implementations/typescript/src/provider-ports.ts:203` | Scheme, lowercase scope, tenant length, slot grammar, allowed query keys, no secret shapes, no repairs | Whether the referenced secret still exists |

@@ -432,3 +432,45 @@ test("tier owner view carries top-level appendix content", () => {
       canonicalJson(views.authorized).length <= canonicalJson(views.owner).length
   );
 });
+
+test("emitted cards verify when the card uses the legacy identity.address key", () => {
+  const card: any = { ...CARD, identity: { ...CARD.identity, address: "1 Conformance Way" } };
+  delete card.identity.location;
+  const md = emitCardMd(card, CHANGELOG);
+  const v = verifyCardMd(md);
+  assert.equal(v.ok, true, `a freshly emitted card must verify: ${v.reason}`);
+  assert.equal(v.card.identity.location, "1 Conformance Way");
+});
+
+test("emitted cards verify when the card uses the legacy top-level sound key", () => {
+  const card: any = { ...CARD, voice: { ...CARD.voice } };
+  delete card.voice.sonic;
+  card.sound = { voice_logo: { line: "Welcome.", voice: "v1", asset: "sha256:" + "d".repeat(64) } };
+  const md = emitCardMd(card, CHANGELOG);
+  const v = verifyCardMd(md);
+  assert.equal(v.ok, true, `a freshly emitted card must verify: ${v.reason}`);
+  assert.equal(v.card.sound, undefined);
+  assert.equal(v.card.voice.sonic.voice_logo.script, "Welcome.");
+});
+
+test("a structured changelog is hashed, emitted and restored", () => {
+  const card: any = {
+    ...CARD,
+    changelog: [{ at: "2026-10-03T00:00:00Z", by: "conformance", change: "v1 seeded", version: 1 }],
+  };
+  const md = emitCardMd(card, []);
+  assert.match(md, /- 2026-10-03T00:00:00Z · v1 · conformance · v1 seeded/);
+  const v = verifyCardMd(md);
+  assert.equal(v.ok, true, v.reason);
+  assert.deepEqual(v.card.changelog, card.changelog);
+});
+
+test("a plain-string changelog is render-only and still verifies", () => {
+  const card: any = { ...CARD, changelog: ["v1 initial", "v2 added catering"] };
+  const md = emitCardMd(card, []);
+  assert.match(md, /- v1 initial/);
+  const v = verifyCardMd(md);
+  assert.equal(v.ok, true, `render-only entries must not break verification: ${v.reason}`);
+  assert.equal(v.card.changelog, undefined);
+  assert.deepEqual(parseCardMd(md).changelog, ["v1 initial", "v2 added catering"]);
+});

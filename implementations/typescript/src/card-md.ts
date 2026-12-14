@@ -152,7 +152,85 @@ function hasSonic(sonic: any): boolean {
   );
 }
 
+/** One deterministic changelog line: `at · vN · by · change`. */
+export function formatChangelogEntry(entry: any): string {
+  if (entry === null || entry === undefined) return "";
+  if (typeof entry === "string") return entry;
+  const parts = [entry.at, entry.version !== undefined ? "v" + entry.version : null, entry.by, entry.change]
+    .filter((p) => p !== undefined && p !== null && p !== "");
+  return parts.join(" · ");
+}
+
+/** Markdown-label -> canonical JSON key, for sound assets. */
+const SOUND_KEY_ALIASES: Record<string, string> = {
+  brief: "description",
+  seconds: "duration_s",
+  line: "script",
+  voice: "voice_profile",
+  asset: "asset_ref",
+};
+
+function canonSoundAsset(a: any): any {
+  if (!a || typeof a !== "object") return a;
+  const out: any = {};
+  for (const [k, v] of Object.entries(a)) {
+    if (k === "state") continue; // derived from asset_ref, never stored
+    out[SOUND_KEY_ALIASES[k] ?? k] = v;
+  }
+  return out;
+}
+
+function canonSound(sound: any): any {
+  const out: any = {};
+  const logo = sound.sonic_logo ?? sound.logo;
+  if (logo) out.sonic_logo = canonSoundAsset(logo);
+  if (sound.voice_logo) out.voice_logo = canonSoundAsset(sound.voice_logo);
+  if (Array.isArray(sound.ui_sounds)) out.ui_sounds = sound.ui_sounds.map(canonSoundAsset);
+  else if (sound.ui)
+    out.ui_sounds = ["notification", "success", "error"]
+      .filter((n) => sound.ui[n])
+      .map((n) => ({ name: n, ...canonSoundAsset(sound.ui[n]) }));
+  return out;
+}
+
+/**
+ * Emit-time canonicalization. A card may still use the legacy `identity.address`
+ * key or a top-level `sound` map; the Markdown writes one value per concept, so
+ * the parser restores only the canonical key (`location`, `voice.sonic`). The
+ * hashes must therefore be computed over the canonical form, not over the
+ * caller's spelling, or a freshly emitted card fails its own verification.
+ */
+export function normalizeForEmit(card: any): any {
+  const out: any = JSON.parse(JSON.stringify(card));
+  // Only structured changelog entries are a card field: a plain string entry is
+  // render-only (0.1 style), the parser returns it separately and never hashes
+  // it, so hashing it here would make the emitted document fail verification.
+  if (Array.isArray(out.changelog)) {
+    const structured = out.changelog.filter((e: any) => e && typeof e === "object");
+    if (structured.length) out.changelog = structured;
+    else delete out.changelog;
+  }
+  if (out.identity) {
+    if (out.identity.location === undefined && out.identity.address !== undefined)
+      out.identity.location = out.identity.address;
+    delete out.identity.address;
+  }
+  if (out.sound && Object.keys(out.sound).length) {
+    out.voice = out.voice || {};
+    if (!out.voice.sonic) out.voice.sonic = canonSound(out.sound);
+    delete out.sound;
+  } else if ("sound" in out) {
+    delete out.sound;
+  }
+  return out;
+}
+
 export function emitCardMd(card: any, changelog: string[]): string {
+  // Rendered changelog may still include render-only string entries, so keep
+  // the caller's array for rendering and hash over card.changelog only.
+  const renderChangelog: string[] =
+    changelog && changelog.length ? changelog : card.changelog || [];
+  card = normalizeForEmit(card);
   const id = card.identity || {};
   const voice = card.voice || {};
   const ops = card.operations || {};
@@ -326,10 +404,12 @@ export function emitCardMd(card: any, changelog: string[]): string {
 
   // 10. Changelog. The parser returns entries separately from the card, so
   // callers usually pass them in; fall back to the card's own array when
-  // they don't, instead of silently dropping a stored changelog.
-  const changelogEntries = changelog && changelog.length ? changelog : card.changelog || [];
+  // they don't, instead of silently dropping a stored changelog. Entries are
+  // either plain strings (0.1 style) or stored changelog objects; objects get
+  // one stable line each so the parser can restore them and the hashes agree.
+  const changelogEntries: any[] = renderChangelog;
   L.push("## Changelog");
-  for (const entry of changelogEntries) L.push(bl(entry));
+  for (const entry of changelogEntries) L.push(bl(formatChangelogEntry(entry)));
   L.push("");
 
   // 11. Appendix — not quotable

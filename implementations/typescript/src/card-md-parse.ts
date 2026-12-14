@@ -390,6 +390,17 @@ export function parseCardMd(md: string): ParsedCardMd {
 
   // 10. Changelog
   const changelog = bullets(sec["Changelog"] || []);
+  // Structured entries are stored on the card too and therefore hashed, so
+  // restore them: `at · vN · by · change`. A plain bullet is a 0.1 render-only
+  // entry: it is returned in `changelog` and stays out of the card JSON, so a
+  // legacy document keeps the hash it was signed with.
+  const structured = changelog
+    .map((line: string) => {
+      const m = line.match(/^(\S+) · v(\d+) · ([^·]+?) · (.*)$/);
+      return m ? { at: m[1], version: Number(m[2]), by: m[3].trim(), change: m[4] } : null;
+    })
+    .filter(Boolean);
+  if (structured.length) card.changelog = structured;
 
   // 11. Appendix (not quotable)
   if (sec["Appendix"]) {
