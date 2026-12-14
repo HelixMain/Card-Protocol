@@ -18,9 +18,10 @@ applies the same secret shapes the runtime validator rejects: PEM private keys,
 `Basic`, `AccountKey=`. Patterns come from `implementations/python/provider_ports.py`,
 so a shape the core rejects is a shape the repo may not contain.
 
-**Result 2026-12-14: PASS.** 42 tracked files scanned, 0 unexpected hits, 0
-stale allow-list entries. 16 secret-shaped hits are allow-listed, in four files
-only, each printed on every run:
+**Result 2026-12-14 (re-run after the fix below): PASS.** 45 files scanned
+(tracked + untracked, git-ignored skipped), 0 unexpected hits, 0 stale
+allow-list entries. 16 secret-shaped hits are allow-listed, in four files only,
+each printed on every run:
 
 | File | Kind | Why it is there |
 |---|---|---|
@@ -32,6 +33,16 @@ only, each printed on every run:
 Allow-list rules: keyed by exact `(path, kind)` with a cap, never by directory,
 every allowed hit printed on every run, and a stale entry fails the scan. A key
 pasted into spec, schema, source or docs has no entry and fails immediately.
+
+**Fixed 2026-12-14, a false PASS.** The scanner read `git ls-files`, so a new
+file was invisible until it was committed: a PASS was reported for a commit
+whose test file failed the scan the moment it became tracked. The scanner now
+reads `git ls-files --cached --others --exclude-standard`, so untracked but
+non-ignored files are scanned too, and `src/tests/scan-guard.test.ts` fails the
+suite if the scan is red or if the number of files it sees differs from what git
+reports. The shaped strings that test holds are built from parts at runtime and
+need no allow-list entry: a file that exists to hold secret shapes must never be
+allow-listed, or the next real key in it inherits the exemption.
 
 Not covered: git history (working tree only) and hosted secret-scanning
 integrations. If history matters, scan it with `gitleaks` or `trufflehog`

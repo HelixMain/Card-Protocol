@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Repo-wide secret scan (master checklist §13, card-protocol side).
 
-Scans every tracked file for secret shapes, not just credential references:
+Scans every file a reader can see (tracked, plus untracked and not
+git-ignored) for secret shapes, not just credential references:
 PEM private keys, provider key prefixes, JWTs, bearer/basic blobs, Azure
 account keys. Uses the same patterns as the runtime validator
 (implementations/python/provider_ports.py) so a shape that the core rejects
@@ -73,11 +74,22 @@ ALLOWED = {
 BINARY_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip")
 
 
-def tracked_files() -> list[str]:
+def repo_files() -> list[str]:
+    """Every file in the working tree except git-ignored ones.
+
+    `git ls-files` alone sees only the index, so a new file passes the scan
+    right up to the moment it is committed and then fails it. Including
+    untracked, non-ignored files closes that blind spot: the gate now measures
+    what a reader gets, not what git has already staged.
+    """
     out = subprocess.run(
-        ["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
-    return [line for line in out.splitlines() if line]
+    return sorted({rel for rel in out.split("\0") if rel})
 
 
 def scan_file(path: Path) -> list[tuple[str, int, str]]:
@@ -106,7 +118,7 @@ def main() -> int:
     allowed = ALLOWED
 
     found: dict[tuple[str, str], list[int]] = {}
-    files = tracked_files()
+    files = repo_files()
     for rel in files:
         path = ROOT / rel
         if path.suffix.lower() in BINARY_SUFFIXES:
@@ -156,7 +168,7 @@ def main() -> int:
         print(json.dumps(result, indent=1))
         return 0 if result["ok"] else 1
 
-    print(f"tracked files scanned: {result['files_scanned']}")
+    print(f"files scanned (tracked + untracked, ignored skipped): {result['files_scanned']}")
     for hit in result["allowed_hits"]:
         print(f"  allowed  {hit['path']}:{hit['lines']} ({hit['kind']}) - {hit['reason']}")
     for hit in unexpected:
