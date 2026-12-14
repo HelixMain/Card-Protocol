@@ -12,7 +12,9 @@
 "use strict";
 const cases = require("./cases.json");
 const example = require("./manifest.example.json");
+const replacement = require("./replacement.json");
 const pp = require("../../implementations/typescript/dist/provider-ports.js");
+const { resolveCase, project } = require("./replacement_cases.js");
 
 const refValues = [...cases.credential_refs.valid, ...cases.credential_refs.invalid].map(
   (c) => c.value
@@ -42,6 +44,10 @@ const out = {
     ...cases.manifests.invalid.map((c) => pp.findSecretMaterial(c.manifest)),
   ],
   secretKinds: probeStrings.map((v) => pp.secretKind(v)),
+  replacement: replacement.cases.map((c) => {
+    const { entries, manifests } = resolveCase(c, replacement);
+    return project(pp.selectProvider(c.port, c.required, entries, manifests));
+  }),
 };
 
 process.stdout.write(JSON.stringify(out, null, 1) + "\n");

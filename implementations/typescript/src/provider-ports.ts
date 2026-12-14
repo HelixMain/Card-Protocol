@@ -17,6 +17,9 @@
  *      looks like a literal key is rejected, never repaired.
  */
 
+import { createHash } from "crypto";
+import { canonicalJson } from "./business-md";
+
 export const PROVIDER_PORTS = [
   "telephony",
   "mesh",
@@ -502,4 +505,198 @@ export function validatePorts(ports: unknown): CheckResult {
   for (const p of secretPaths) errors.push(`ports carries ${p}`);
 
   return { ok: errors.length === 0, errors };
+}
+
+/**
+ * Selection-time outcome reasons. Not error codes: they explain why an
+ * adapter was skipped while another was still being considered.
+ */
+export interface SelectionReason {
+  provider_id: string;
+  code: NormalizedErrorCode;
+  detail: string;
+}
+
+export interface SelectionResult {
+  ok: boolean;
+  provider?: any;
+  manifest?: any;
+  error?: NormalizedProviderError & { message: string };
+  reasons: SelectionReason[];
+}
+
+/** Canonical SHA-256 of a whole manifest document (content address). */
+export function manifestHash(manifest: unknown): string {
+  return createHash("sha256").update(canonicalJson(manifest), "utf8").digest("hex");
+}
+
+/**
+ * Manifest fields that change behaviour. A rebuild that only changes vendor
+ * `extensions` (or the display name) keeps the same contract hash, so a
+ * pinned card binding survives an implementation swap without a card edit.
+ */
+export const MANIFEST_CONTRACT_KEYS = [
+  "format",
+  "id",
+  "version",
+  "port",
+  "capabilities",
+  "auth",
+  "credential_ref_format",
+  "limits",
+  "unsupported",
+] as const;
+
+/** SHA-256 of the contract projection of a manifest: what a pin means. */
+export function manifestContractHash(manifest: any): string {
+  const body: Record<string, unknown> = {};
+  for (const k of MANIFEST_CONTRACT_KEYS) {
+    if (manifest && manifest[k] !== undefined) body[k] = manifest[k];
+  }
+  return createHash("sha256").update(canonicalJson(body), "utf8").digest("hex");
+}
+
+function byPriority(entries: any[]): any[] {
+  return entries
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => {
+      const pa = Number.isInteger(a.e?.priority) ? a.e.priority : 1;
+      const pb = Number.isInteger(b.e?.priority) ? b.e.priority : 1;
+      return pa === pb ? a.i - b.i : pa - pb;
+    })
+    .map((x) => x.e);
+}
+
+function covers(manifest: any, subset: unknown, required: string[]): boolean {
+  const declared = new Set<string>();
+  for (const cap of manifest?.capabilities ?? []) {
+    if (cap && typeof cap.name === "string") declared.add(cap.name);
+  }
+  const allowed = Array.isArray(subset) ? new Set(subset.map(String)) : null;
+  for (const need of required) {
+    if (!declared.has(need)) return false;
+    if (allowed && !allowed.has(need)) return false;
+  }
+  return true;
+}
+
+/**
+ * Choose the adapter that serves one port for a required capability set.
+ *
+ * This is the replacement gate: a card names a port and what it needs; the
+ * platform picks an adapter that provably covers it. Nothing here mutates
+ * the card, which is why swapping an implementation with the same manifest
+ * contract leaves the card hash, acting_hash and ports appendix untouched.
+ *
+ * Refusal is explicit. If no enabled adapter covers the requirement the
+ * caller gets PORT_UNSUPPORTED_CAPABILITY; there is no silent degradation
+ * and no partial binding.
+ */
+export function selectProvider(
+  port: string,
+  requiredCapabilities: string[],
+  entries: any[],
+  manifests: Record<string, any>
+): SelectionResult {
+  const reasons: SelectionReason[] = [];
+  const required = Array.isArray(requiredCapabilities) ? requiredCapabilities.map(String) : [];
+
+  if (typeof port !== "string" || !PORT_RE.test(port)) {
+    return {
+      ok: false,
+      reasons,
+      error: {
+        code: "PORT_INVALID_INPUT",
+        retryable: false,
+        message: `invalid port '${String(port)}'`,
+      },
+    };
+  }
+  for (const need of required) {
+    if (!CAPABILITY_RE.test(need)) {
+      return {
+        ok: false,
+        reasons,
+        error: {
+          code: "PORT_INVALID_INPUT",
+          retryable: false,
+          message: `invalid required capability '${need}'`,
+        },
+      };
+    }
+    if (!port.startsWith("x-") && need.split(".")[0] !== port) {
+      return {
+        ok: false,
+        reasons,
+        error: {
+          code: "PORT_INVALID_INPUT",
+          retryable: false,
+          message: `required capability '${need}' does not belong to port '${port}'`,
+        },
+      };
+    }
+  }
+
+  const candidates = byPriority(Array.isArray(entries) ? entries : []).filter(
+    (e) => e && e.enabled !== false
+  );
+
+  for (const entry of candidates) {
+    const id = String(entry.id ?? "");
+    const manifest = manifests?.[id];
+    if (!manifest) {
+      reasons.push({ provider_id: id, code: "PORT_PROVIDER_ERROR", detail: "manifest not available" });
+      continue;
+    }
+    if (
+      typeof entry.manifest_hash === "string" &&
+      entry.manifest_hash !== manifestContractHash(manifest)
+    ) {
+      reasons.push({
+        provider_id: id,
+        code: "PORT_PROVIDER_ERROR",
+        detail: "manifest contract does not match the pinned hash",
+      });
+      continue;
+    }
+    if (!covers(manifest, entry.capability_subset, required)) {
+      reasons.push({
+        provider_id: id,
+        code: "PORT_UNSUPPORTED_CAPABILITY",
+        detail: `manifest does not cover ${required.join(", ") || "(no requirement)"}`,
+      });
+      continue;
+    }
+    const provider = { ...entry };
+    return { ok: true, provider, manifest, reasons };
+  }
+
+  if (candidates.length === 0) {
+    return {
+      ok: false,
+      reasons,
+      error: { code: "PORT_PROVIDER_ERROR", retryable: false, message: "no enabled provider for port" },
+    };
+  }
+  const allUnsupported = reasons.every((r) => r.code === "PORT_UNSUPPORTED_CAPABILITY");
+  if (allUnsupported && reasons.length === candidates.length) {
+    return {
+      ok: false,
+      reasons,
+      error: {
+        code: "PORT_UNSUPPORTED_CAPABILITY",
+        retryable: false,
+        message: `no provider covers ${required.join(", ")}`,
+      },
+    };
+  }
+  return {
+    ok: false,
+    reasons,
+    error: {
+      code: "PORT_PROVIDER_ERROR",
+      retryable: false,
+      message: "no usable provider (see reasons)",
+    },
+  };
 }

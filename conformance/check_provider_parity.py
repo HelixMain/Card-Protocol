@@ -22,6 +22,7 @@ PY = ROOT / "implementations" / "python"
 CASES = ROOT / "conformance" / "providers" / "cases.json"
 COLLECT = ROOT / "conformance" / "providers" / "collect_ts.js"
 EXAMPLE = ROOT / "conformance" / "providers" / "manifest.example.json"
+REPLACEMENT = ROOT / "conformance" / "providers" / "replacement.json"
 
 PROBE_STRINGS = [
     "sk-proj-abcdefghijklmnop1234",
@@ -32,6 +33,48 @@ PROBE_STRINGS = [
 ]
 
 
+def _resolve_manifests(case, fixtures):
+    return {
+        provider_id: fixtures["manifests"][key]
+        for provider_id, key in (case.get("manifests") or {}).items()
+    }
+
+
+def _resolve_entries(case, fixtures, contract_hash):
+    pins = case.get("pin_from") or {}
+    entries = []
+    for entry in case.get("entries") or []:
+        copy = dict(entry)
+        if copy.get("id") in pins:
+            copy["manifest_hash"] = contract_hash(fixtures["manifests"][pins[copy["id"]]])
+        entries.append(copy)
+    return entries
+
+
+def _project(result):
+    if result["ok"]:
+        return {
+            "ok": True,
+            "selected": result["provider"]["id"],
+            "code": None,
+            "retryable": None,
+            "skipped": len(result["reasons"]),
+            "reasonCodes": [r["code"] for r in result["reasons"]],
+            "detailsPresent": all(bool(r.get("detail")) for r in result["reasons"]),
+            "hasMessage": None,
+        }
+    return {
+        "ok": False,
+        "selected": None,
+        "code": result["error"]["code"],
+        "retryable": result["error"]["retryable"],
+        "skipped": len(result["reasons"]),
+        "reasonCodes": [r["code"] for r in result["reasons"]],
+        "detailsPresent": all(bool(r.get("detail")) for r in result["reasons"]),
+        "hasMessage": bool(result["error"].get("message")),
+    }
+
+
 def section(name: str, ok: bool) -> bool:
     print(f"{name:34s} {'PASS' if ok else 'FAIL'}")
     return ok
@@ -40,6 +83,7 @@ def section(name: str, ok: bool) -> bool:
 def main() -> int:
     cases = json.loads(CASES.read_text())
     example = json.loads(EXAMPLE.read_text())
+    replacement = json.loads(REPLACEMENT.read_text())
 
     subprocess.run(["npm", "run", "build"], cwd=TS, check=True, capture_output=True)
     proc = subprocess.run(
@@ -50,8 +94,10 @@ def main() -> int:
     sys.path.insert(0, str(PY))
     from provider_ports import (  # noqa: E402
         find_secret_material,
+        manifest_contract_hash,
         normalize_provider_error,
         secret_kind,
+        select_provider,
         validate_credential_ref,
         validate_ports,
         validate_provider_manifest,
@@ -82,6 +128,17 @@ def main() -> int:
             for c in cases["manifests"]["invalid"]
         ],
         "secretKinds": [secret_kind(v) for v in PROBE_STRINGS],
+        "replacement": [
+            _project(
+                select_provider(
+                    case["port"],
+                    case["required"],
+                    _resolve_entries(case, replacement, manifest_contract_hash),
+                    _resolve_manifests(case, replacement),
+                )
+            )
+            for case in replacement["cases"]
+        ],
     }
 
     ok = True
@@ -118,10 +175,38 @@ def main() -> int:
     ok &= section("error taxonomy (six codes)", py["errors"] == errors_expected)
     counts["errors"] = len(errors_expected)
 
+    replacement_docs = json.loads(REPLACEMENT.read_text())
+    replacement_ok = True
+    for case, got in zip(replacement_docs["cases"], py["replacement"]):
+        expect = case["expect"]
+        if got["ok"] != expect["ok"]:
+            replacement_ok = False
+        elif expect["ok"]:
+            replacement_ok &= got["selected"] == expect["selected"]
+            replacement_ok &= got["skipped"] == expect.get("skipped", 0)
+        else:
+            replacement_ok &= got["code"] == expect["code"]
+            replacement_ok &= got["retryable"] == expect["retryable"]
+            replacement_ok &= got["hasMessage"] is True
+        replacement_ok &= got["detailsPresent"] is True
+    ok &= section(
+        "provider replacement (swap/refuse)",
+        replacement_ok and py["replacement"] == ts["replacement"],
+    )
+    counts["replacement"] = len(replacement_docs["cases"])
+
     ok &= section("secret scan finds inline keys", py["secretPaths"] == ts["secretPaths"])
     ok &= section("secret classifier agrees", py["secretKinds"] == ts["secretKinds"])
 
-    for key in ("refs", "manifests", "ports", "errors", "secretPaths", "secretKinds"):
+    for key in (
+        "refs",
+        "manifests",
+        "ports",
+        "errors",
+        "replacement",
+        "secretPaths",
+        "secretKinds",
+    ):
         if py[key] != ts[key]:
             ok = False
             print(f"\nMISMATCH in {key}:")

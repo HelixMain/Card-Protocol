@@ -495,3 +495,188 @@ def validate_ports(ports):
         errors.append(f"ports carries {path}")
 
     return {"ok": not errors, "errors": errors}
+
+
+MANIFEST_CONTRACT_KEYS = (
+    "format",
+    "id",
+    "version",
+    "port",
+    "capabilities",
+    "auth",
+    "credential_ref_format",
+    "limits",
+    "unsupported",
+)
+
+
+def manifest_hash(manifest):
+    """Canonical SHA-256 of a whole manifest document (content address)."""
+    import hashlib
+
+    from canonical import canonical_bytes
+
+    return hashlib.sha256(canonical_bytes(manifest).encode()).hexdigest()
+
+
+def manifest_contract_hash(manifest):
+    """SHA-256 of the contract projection of a manifest: what a pin means.
+
+    A rebuild that only changes vendor ``extensions`` (or the display name)
+    keeps the same contract hash, so a pinned card binding survives an
+    implementation swap without a card edit.
+    """
+    import hashlib
+
+    from canonical import canonical_bytes
+
+    body = {}
+    if isinstance(manifest, dict):
+        for key in MANIFEST_CONTRACT_KEYS:
+            if key in manifest:
+                body[key] = manifest[key]
+    return hashlib.sha256(canonical_bytes(body).encode()).hexdigest()
+
+
+def _by_priority(entries):
+    indexed = list(enumerate(entries or []))
+    indexed.sort(
+        key=lambda pair: (
+            pair[1].get("priority") if _is_int(pair[1].get("priority")) else 1,
+            pair[0],
+        )
+    )
+    return [entry for _, entry in indexed]
+
+
+def _covers(manifest, subset, required):
+    declared = set()
+    for cap in (manifest or {}).get("capabilities") or []:
+        if isinstance(cap, dict) and isinstance(cap.get("name"), str):
+            declared.add(cap["name"])
+    allowed = set(str(x) for x in subset) if isinstance(subset, list) else None
+    for need in required:
+        if need not in declared:
+            return False
+        if allowed is not None and need not in allowed:
+            return False
+    return True
+
+
+def select_provider(port, required_capabilities, entries, manifests):
+    """Choose the adapter that serves one port for a required capability set.
+
+    Mirror of the TypeScript ``selectProvider``. The replacement gate: a card
+    names a port and what it needs; the platform picks an adapter that
+    provably covers it. Nothing here mutates the card, so swapping an
+    implementation with the same manifest contract leaves the card hash,
+    acting_hash and ports appendix untouched.
+
+    Refusal is explicit: if no enabled adapter covers the requirement the
+    caller gets PORT_UNSUPPORTED_CAPABILITY, never a silent degradation.
+    """
+    reasons = []
+    required = [str(x) for x in required_capabilities] if isinstance(required_capabilities, list) else []
+
+    if not isinstance(port, str) or not _PORT_RE.match(port):
+        return {
+            "ok": False,
+            "reasons": reasons,
+            "error": {
+                "code": "PORT_INVALID_INPUT",
+                "retryable": False,
+                "message": f"invalid port '{port}'",
+            },
+        }
+    for need in required:
+        if not _CAPABILITY_RE.match(need):
+            return {
+                "ok": False,
+                "reasons": reasons,
+                "error": {
+                    "code": "PORT_INVALID_INPUT",
+                    "retryable": False,
+                    "message": f"invalid required capability '{need}'",
+                },
+            }
+        if not port.startswith("x-") and need.split(".")[0] != port:
+            return {
+                "ok": False,
+                "reasons": reasons,
+                "error": {
+                    "code": "PORT_INVALID_INPUT",
+                    "retryable": False,
+                    "message": f"required capability '{need}' does not belong to port '{port}'",
+                },
+            }
+
+    candidates = [
+        entry
+        for entry in _by_priority(entries if isinstance(entries, list) else [])
+        if entry and entry.get("enabled") is not False
+    ]
+
+    for entry in candidates:
+        provider_id = str(entry.get("id", ""))
+        manifest = (manifests or {}).get(provider_id)
+        if not manifest:
+            reasons.append(
+                {
+                    "provider_id": provider_id,
+                    "code": "PORT_PROVIDER_ERROR",
+                    "detail": "manifest not available",
+                }
+            )
+            continue
+        pin = entry.get("manifest_hash")
+        if isinstance(pin, str) and pin != manifest_contract_hash(manifest):
+            reasons.append(
+                {
+                    "provider_id": provider_id,
+                    "code": "PORT_PROVIDER_ERROR",
+                    "detail": "manifest contract does not match the pinned hash",
+                }
+            )
+            continue
+        if not _covers(manifest, entry.get("capability_subset"), required):
+            joined = ", ".join(required) if required else "(no requirement)"
+            reasons.append(
+                {
+                    "provider_id": provider_id,
+                    "code": "PORT_UNSUPPORTED_CAPABILITY",
+                    "detail": f"manifest does not cover {joined}",
+                }
+            )
+            continue
+        return {"ok": True, "provider": dict(entry), "manifest": manifest, "reasons": reasons}
+
+    if len(candidates) == 0:
+        return {
+            "ok": False,
+            "reasons": reasons,
+            "error": {
+                "code": "PORT_PROVIDER_ERROR",
+                "retryable": False,
+                "message": "no enabled provider for port",
+            },
+        }
+    all_unsupported = all(r["code"] == "PORT_UNSUPPORTED_CAPABILITY" for r in reasons)
+    if all_unsupported and len(reasons) == len(candidates):
+        return {
+            "ok": False,
+            "reasons": reasons,
+            "error": {
+                "code": "PORT_UNSUPPORTED_CAPABILITY",
+                "retryable": False,
+                "message": f"no provider covers {', '.join(required)}",
+            },
+        }
+    return {
+        "ok": False,
+        "reasons": reasons,
+        "error": {
+            "code": "PORT_PROVIDER_ERROR",
+            "retryable": False,
+            "message": "no usable provider (see reasons)",
+        },
+    }

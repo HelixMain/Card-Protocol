@@ -81,7 +81,7 @@
      "$ref": "#/$defs/providerId"
     },
     "manifest_hash": {
-     "description": "Content hash of the adapter's provider-manifest/0.2 document, so the binding is pinned to a declared capability set.",
+     "description": "Contract hash of the adapter's provider-manifest/0.2: the manifest's behavioural fields (format, id, version, port, capabilities, auth, credential_ref_format, limits, unsupported), excluding display_name and the vendor extensions bag. A rebuild that only changes extensions keeps the pin valid; a changed capability contract does not.",
      "pattern": "^[0-9a-f]{64}$",
      "type": "string"
     },
@@ -144,7 +144,10 @@
   },
   "previous_version": {
    "description": "Version number of the predecessor card. null on v1.",
-   "type": ["integer", "null"],
+   "type": [
+    "integer",
+    "null"
+   ],
    "minimum": 1
   },
   "appendix": {
@@ -481,7 +484,7 @@
   "infrastructure": {
    "$comment": "business-card/0.2 tier annex section 13. Restored from 1353d5f after be74080 dropped it.",
    "additionalProperties": true,
-   "description": "Where the card's agent runs. Operator knowledge; authorized tier. No secrets — credentials live in the vault, never here.",
+   "description": "Where the card's agent runs. Operator knowledge; authorized tier. No secrets \u2014 credentials live in the vault, never here.",
    "properties": {
     "deployments": {
      "items": {

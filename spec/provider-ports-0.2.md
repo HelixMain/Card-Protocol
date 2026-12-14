@@ -87,12 +87,55 @@ Rules:
 5. **`priority` is a preference, not a promise.** Lower runs first. A retryable
    error (see §8) on a provider with `fallback: true` lets the caller try the
    next one in order. Non-retryable errors do not silently fall through.
-6. **`capability_subset` narrows, never widens.** It selects which of the
+6. **`manifest_hash` pins the contract, not the vendor build.** The hash
+   covers the manifest's behavioural fields (`format`, `id`, `version`, `port`,
+   `capabilities`, `auth`, `credential_ref_format`, `limits`, `unsupported`);
+   it ignores `display_name` and the `extensions` bag. A provider that rebuilds
+   its adapter (new engine string, new region) keeps the pin valid; a changed
+   capability contract does not, and the binding is refused until the operator
+   re-pins it.
+7. **`capability_subset` narrows, never widens.** It selects which of the
    manifest's capabilities this binding may use.
-7. **In Markdown, bindings ride in the Appendix** as one
+8. **In Markdown, bindings ride in the Appendix** as one
    `<!-- machine:ports {...} -->` anchor under `### Ports`. The appendix is not
    quotable, which matches the authorized tier; the parser restores the anchor
    to the top-level `ports` key, so the card hash is unchanged.
+
+### 3.1 Selection and replacement
+
+`selectProvider(port, requiredCapabilities, entries, manifests)` is the
+replacement gate. Given a card's binding and the installed manifests it returns
+the first adapter that provably covers the requirement, or an explicit refusal.
+
+Algorithm, in order:
+
+1. Reject an unknown port, a malformed capability name, or a capability whose
+   first segment is not the port: `PORT_INVALID_INPUT`.
+2. Sort entries by `priority` (default 1, stable), drop `enabled: false`.
+3. For each entry: resolve its manifest by `id`; if the entry has a
+   `manifest_hash`, it must equal the contract hash (§3 rule 6).
+4. The manifest must declare every required capability, and, when the entry has
+   `capability_subset`, that subset must include every required capability.
+5. The first entry that passes wins. Later entries stay as fallbacks for
+   retryable call-time errors.
+
+Refusals:
+
+| Situation | Code |
+|---|---|
+| no enabled entry | `PORT_PROVIDER_ERROR` |
+| every enabled entry lacks a required capability | `PORT_UNSUPPORTED_CAPABILITY` |
+| some entries are unusable (missing manifest, pin mismatch) | `PORT_PROVIDER_ERROR` |
+| bad port or bad required capability | `PORT_INVALID_INPUT` |
+
+Two consequences matter for replacement:
+
+- **Selection never writes to the card.** A swap that keeps the same manifest
+  contract leaves the card bytes, `hash`, `acting_hash` and the ports appendix
+  identical. That is the "replace the provider, keep the identity" proof.
+- **A missing capability is a refusal, not a degraded call.** The caller gets
+  `PORT_UNSUPPORTED_CAPABILITY` and the card is untouched; no partial binding,
+  no silent substitute.
 
 ## 4. Provider manifest
 
@@ -260,7 +303,16 @@ Rules:
 - valid and invalid provider manifests;
 - valid and invalid card `ports` maps.
 
-Both implementations run the same file:
+`conformance/providers/replacement.json` holds the replacement cases: one card,
+interchangeable manifests, and nine selection cases (baseline, rebuilt
+implementation, different vendor, partial adapter refused, fallback past the
+partial adapter, pin mismatch, narrowed subset, disabled adapter, wrong-port
+capability). The TypeScript suite additionally asserts the card-level
+invariants that a case file cannot express: identical emitted Markdown, card
+hash, `acting_hash` and ports appendix after a swap, and an unchanged card after
+a refusal.
+
+Both implementations run the same files:
 
 ```bash
 npm test --prefix implementations/typescript        # TS suite, incl. schema cross-check

@@ -1,0 +1,412 @@
+{
+ "note": "Provider replacement conformance. One card, one port, interchangeable adapters. The card is the contract: swapping an implementation that declares the same port and capability names must leave the card hash, acting_hash and ports appendix untouched, and an adapter that cannot cover a required capability is refused with PORT_UNSUPPORTED_CAPABILITY, never silently degraded. Run by the TypeScript suite and by conformance/check_provider_parity.py.",
+ "card": {
+  "id": "dna_replacement_proof",
+  "version": 1,
+  "previous_hash": "none",
+  "organization_id": "org_conformance",
+  "status": "draft",
+  "created_at": "2026-12-14T00:00:00Z",
+  "identity": {
+   "name": "Replacement Proof Bakery",
+   "elevator_pitch": "Same card, any adapter that can speak."
+  },
+  "voice": {
+   "tone": [
+    "warm"
+   ],
+   "sample_phrases": [
+    "Fresh bread daily.",
+    "Come on in.",
+    "Baked this morning."
+   ]
+  },
+  "offerings": [
+   {
+    "confidence": 1.0,
+    "kind": "bakery",
+    "name": "Sourdough loaf",
+    "orderable": true,
+    "price": null
+   }
+  ],
+  "operations": {
+   "channels": [
+    "walk-in",
+    "phone"
+   ],
+   "hours": "Mon-Fri 7am-3pm"
+  },
+  "ports": {
+   "speech": {
+    "capabilities": [
+     "speech.list_voices",
+     "speech.synthesize"
+    ],
+    "providers": [
+     {
+      "credential_ref": "cred://org_conformance/tts_alpha/primary",
+      "id": "tts_alpha",
+      "priority": 1,
+      "version": "1.4.0"
+     },
+     {
+      "credential_ref": "cred://org_conformance/tts_beta/primary",
+      "id": "tts_beta",
+      "priority": 2,
+      "version": "2.1.0"
+     }
+    ],
+    "required": true
+   }
+  },
+  "field_provenance": {},
+  "changelog": [],
+  "acting_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "previous_version": null
+ },
+ "manifests": {
+  "A_tts_alpha_v1": {
+   "auth": {
+    "kind": "api_key",
+    "test_capability": "speech.list_voices"
+   },
+   "capabilities": [
+    {
+     "name": "speech.list_voices"
+    },
+    {
+     "name": "speech.synthesize",
+     "streaming": true
+    }
+   ],
+   "credential_ref_format": {
+    "scheme": "cred",
+    "version": 1
+   },
+   "extensions": {
+    "x-acme": {
+     "build": "2026.01"
+    }
+   },
+   "format": "provider-manifest/0.2",
+   "id": "tts_alpha",
+   "port": "speech",
+   "version": "1.4.0"
+  },
+  "A2_tts_alpha_rebuilt": {
+   "auth": {
+    "kind": "api_key",
+    "test_capability": "speech.list_voices"
+   },
+   "capabilities": [
+    {
+     "name": "speech.list_voices"
+    },
+    {
+     "name": "speech.synthesize",
+     "streaming": true
+    }
+   ],
+   "credential_ref_format": {
+    "scheme": "cred",
+    "version": 1
+   },
+   "extensions": {
+    "x-acme": {
+     "build": "2026.06",
+     "engine": "v2"
+    }
+   },
+   "format": "provider-manifest/0.2",
+   "id": "tts_alpha",
+   "port": "speech",
+   "version": "1.4.0"
+  },
+  "A3_tts_alpha_narrowed": {
+   "auth": {
+    "kind": "api_key"
+   },
+   "capabilities": [
+    {
+     "name": "speech.synthesize"
+    }
+   ],
+   "credential_ref_format": {
+    "scheme": "cred",
+    "version": 1
+   },
+   "format": "provider-manifest/0.2",
+   "id": "tts_alpha",
+   "port": "speech",
+   "version": "1.4.0"
+  },
+  "B_tts_beta_v2": {
+   "auth": {
+    "kind": "oauth2_client_credentials",
+    "test_capability": "speech.list_voices"
+   },
+   "capabilities": [
+    {
+     "name": "speech.list_voices"
+    },
+    {
+     "name": "speech.synthesize",
+     "streaming": false
+    }
+   ],
+   "credential_ref_format": {
+    "rotation": "required",
+    "scheme": "cred",
+    "version": 1
+   },
+   "extensions": {
+    "x-beta": {
+     "region": "eu"
+    }
+   },
+   "format": "provider-manifest/0.2",
+   "id": "tts_beta",
+   "port": "speech",
+   "version": "2.1.0"
+  },
+  "C_tts_gamma_partial": {
+   "auth": {
+    "kind": "bearer_token"
+   },
+   "capabilities": [
+    {
+     "name": "speech.list_voices"
+    }
+   ],
+   "credential_ref_format": {
+    "scheme": "cred",
+    "version": 1
+   },
+   "format": "provider-manifest/0.2",
+   "id": "tts_gamma",
+   "port": "speech",
+   "version": "0.3.0"
+  }
+ },
+ "cases": [
+  {
+   "entries": [
+    {
+     "credential_ref": "cred://org_conformance/tts_alpha/primary",
+     "id": "tts_alpha",
+     "version": "1.4.0"
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "selected": "tts_alpha"
+   },
+   "manifests": {
+    "tts_alpha": "A_tts_alpha_v1"
+   },
+   "name": "baseline adapter",
+   "port": "speech",
+   "required": [
+    "speech.list_voices",
+    "speech.synthesize"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "credential_ref": "cred://org_conformance/tts_alpha/primary",
+     "id": "tts_alpha",
+     "version": "1.4.0"
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "selected": "tts_alpha"
+   },
+   "manifests": {
+    "tts_alpha": "A2_tts_alpha_rebuilt"
+   },
+   "name": "same contract, rebuilt implementation",
+   "port": "speech",
+   "required": [
+    "speech.list_voices",
+    "speech.synthesize"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "credential_ref": "cred://org_conformance/tts_beta/primary",
+     "id": "tts_beta",
+     "version": "2.1.0"
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "selected": "tts_beta"
+   },
+   "manifests": {
+    "tts_beta": "B_tts_beta_v2"
+   },
+   "name": "different vendor, same capability names",
+   "port": "speech",
+   "required": [
+    "speech.list_voices",
+    "speech.synthesize"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "credential_ref": "cred://org_conformance/tts_gamma/primary",
+     "id": "tts_gamma",
+     "version": "0.3.0"
+    }
+   ],
+   "expect": {
+    "code": "PORT_UNSUPPORTED_CAPABILITY",
+    "ok": false,
+    "retryable": false
+   },
+   "manifests": {
+    "tts_gamma": "C_tts_gamma_partial"
+   },
+   "name": "missing capability is refused, not degraded",
+   "port": "speech",
+   "required": [
+    "speech.list_voices",
+    "speech.synthesize"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "credential_ref": "cred://org_conformance/tts_gamma/primary",
+     "id": "tts_gamma",
+     "priority": 1,
+     "version": "0.3.0"
+    },
+    {
+     "credential_ref": "cred://org_conformance/tts_beta/primary",
+     "id": "tts_beta",
+     "priority": 2,
+     "version": "2.1.0"
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "selected": "tts_beta",
+    "skipped": 1
+   },
+   "manifests": {
+    "tts_beta": "B_tts_beta_v2",
+    "tts_gamma": "C_tts_gamma_partial"
+   },
+   "name": "fallback skips the partial adapter",
+   "port": "speech",
+   "required": [
+    "speech.list_voices",
+    "speech.synthesize"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "credential_ref": "cred://org_conformance/tts_alpha/primary",
+     "id": "tts_alpha",
+     "version": "1.4.0"
+    }
+   ],
+   "expect": {
+    "code": "PORT_PROVIDER_ERROR",
+    "ok": false,
+    "retryable": false
+   },
+   "manifests": {
+    "tts_alpha": "A3_tts_alpha_narrowed"
+   },
+   "name": "pinned manifest changed underneath",
+   "pin_from": {
+    "tts_alpha": "A_tts_alpha_v1"
+   },
+   "port": "speech",
+   "required": [
+    "speech.list_voices",
+    "speech.synthesize"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "capability_subset": [
+      "speech.list_voices"
+     ],
+     "credential_ref": "cred://org_conformance/tts_alpha/primary",
+     "id": "tts_alpha",
+     "version": "1.4.0"
+    }
+   ],
+   "expect": {
+    "code": "PORT_UNSUPPORTED_CAPABILITY",
+    "ok": false,
+    "retryable": false
+   },
+   "manifests": {
+    "tts_alpha": "A_tts_alpha_v1"
+   },
+   "name": "capability subset narrows the binding",
+   "port": "speech",
+   "required": [
+    "speech.list_voices",
+    "speech.synthesize"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "credential_ref": "cred://org_conformance/tts_beta/primary",
+     "enabled": false,
+     "id": "tts_beta",
+     "version": "2.1.0"
+    }
+   ],
+   "expect": {
+    "code": "PORT_PROVIDER_ERROR",
+    "ok": false,
+    "retryable": false
+   },
+   "manifests": {
+    "tts_beta": "B_tts_beta_v2"
+   },
+   "name": "disabled adapter is not a candidate",
+   "port": "speech",
+   "required": [
+    "speech.synthesize"
+   ]
+  },
+  {
+   "entries": [
+    {
+     "credential_ref": "cred://org_conformance/tts_alpha/primary",
+     "id": "tts_alpha",
+     "version": "1.4.0"
+    }
+   ],
+   "expect": {
+    "code": "PORT_INVALID_INPUT",
+    "ok": false,
+    "retryable": false
+   },
+   "manifests": {
+    "tts_alpha": "A_tts_alpha_v1"
+   },
+   "name": "capability from another port is an input error",
+   "port": "speech",
+   "required": [
+    "model.generate"
+   ]
+  }
+ ]
+}
