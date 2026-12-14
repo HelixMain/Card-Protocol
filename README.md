@@ -45,6 +45,7 @@ This repo holds the **protocol**, not any company's implementation of it. Compan
 A file claiming `business-card/0.2` must carry real hashes, keep section order, record sound assets as content hashes with honest states, round-trip Markdown↔JSON losslessly under the canonicalization rules, and never place Appendix content where an agent could quote it as fact. Legacy `business-card/0.1` cards remain readable, but new cards are written as 0.2.
 
 ```bash
+npm ci --prefix implementations/typescript        # pinned install from the committed lockfile
 npm test --prefix implementations/typescript   # round-trip, hash, schema, tiers, provider ports
 python3 conformance/check_tier_parity.py        # TS vs Python tier bytes
 python3 conformance/check_provider_parity.py    # TS vs Python provider surface
@@ -55,7 +56,8 @@ python3 conformance/scan_secrets.py             # repo-wide secret shapes
 One document, checked:
 
 ```bash
-npm install --prefix implementations/typescript
+npm install --prefix implementations/typescript   # or npm ci for a pinned install
+npm run build --prefix implementations/typescript # npm install does not compile: dist/ is built here
 node implementations/typescript/dist/cli.js CARD.md
 ```
 
