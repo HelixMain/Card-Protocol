@@ -74,6 +74,12 @@ npm test --prefix implementations/typescript   # credential-fixtures.test.ts
 
 **Result 2026-12-14: PASS**, 5 tests, 0 failures.
 
+Two publishing guards use the same predicate: `emitCardMd(card, changelog,
+{checkSecrets: true})` throws rather than rendering a secret-shaped card, and
+`card-verify --secrets` exits 4 instead of reporting a verified document. Both
+are opt-in, because a renderer that refuses unusual input cannot round-trip the
+card it was handed.
+
 ## 3. Dependencies
 
 ```bash

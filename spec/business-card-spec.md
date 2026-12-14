@@ -189,6 +189,12 @@ Agents pin the quotable surface to `acting_hash`. When `acting_hash` changes, ag
 
 **Hash prefix convention:** bare hex in JSON (`^[0-9a-f]{64}$`); `sha256:` prefix in Markdown frontmatter only. Verifiers recompute against the bare-hex JSON form.
 
+**Emit the canonical form.** A writer puts one value per concept in the Markdown, so a reader restores only the canonical key (`location`, not `address`; `voice.sonic`, not a top-level `sound`). Hashes must therefore be computed over that canonical form: an emitter that hashes the caller's legacy spelling produces a document that cannot verify itself. Renaming a field is a reader-tolerant, writer-canonical move.
+
+**Changelog entries.** A structured entry (`at`, `version`, `by`, `change`) is a card field and is hashed. A plain-string entry is render-only: it is written to the section, returned by the parser, and stays out of the JSON, so a 0.1 document keeps the hash it was signed with.
+
+**Publishing guard.** Emitting is not approval. A writer may refuse to render a card whose content matches a secret shape; the core exposes that as an opt-in check on the emitter and as `card-verify --secrets` on the command line, and it never runs by default, because a hasher or renderer that silently drops unusual input cannot be trusted to prove it.
+
 ## Mutation
 
 The card mutates. The company is not a snapshot.

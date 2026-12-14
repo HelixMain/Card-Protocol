@@ -474,3 +474,16 @@ test("a plain-string changelog is render-only and still verifies", () => {
   assert.equal(v.card.changelog, undefined);
   assert.deepEqual(parseCardMd(md).changelog, ["v1 initial", "v2 added catering"]);
 });
+
+test("checkSecrets: the emitter refuses a secret-shaped card when asked", () => {
+  const card: any = { ...CARD };
+  card.knowledge = [{ title: "Ops", detail: "token " + ["sk", "live", "abcdef123456"].join("_") }];
+
+  // Default stays total: a renderer must be able to write back what it read.
+  assert.ok(emitCardMd(card, CHANGELOG).includes("## Knowledge"));
+
+  assert.throws(
+    () => emitCardMd(card, CHANGELOG, { checkSecrets: true }),
+    /refusing to render secret-shaped content at \$.knowledge/
+  );
+});

@@ -15,6 +15,7 @@
  */
 import { createHash } from "crypto";
 import { canonicalJson, cardHash } from "./business-md";
+import { findSecretMaterial } from "./provider-ports";
 
 /** Card-level keys that form the acting (quotable) layer. */
 export const ACTING_KEYS = [
@@ -225,12 +226,26 @@ export function normalizeForEmit(card: any): any {
   return out;
 }
 
-export function emitCardMd(card: any, changelog: string[]): string {
+export function emitCardMd(
+  card: any,
+  changelog: string[],
+  options: { checkSecrets?: boolean } = {}
+): string {
   // Rendered changelog may still include render-only string entries, so keep
   // the caller's array for rendering and hash over card.changelog only.
   const renderChangelog: string[] =
     changelog && changelog.length ? changelog : card.changelog || [];
   card = normalizeForEmit(card);
+  // Opt-in guard for callers that publish what they render. Off by default so
+  // the emitter stays total: it must be able to round-trip a card that a
+  // verifier, not this function, is supposed to judge.
+  if (options.checkSecrets) {
+    const found = findSecretMaterial(card);
+    if (found.length)
+      throw new Error(
+        "emitCardMd: refusing to render secret-shaped content at " + found.join(", ")
+      );
+  }
   const id = card.identity || {};
   const voice = card.voice || {};
   const ops = card.operations || {};
