@@ -61,3 +61,23 @@ test("the README conformance commands all point at real files", () => {
 test("the README does not claim Provenance is part of the quotable hash", () => {
   assert.match(readme, /field_provenance[^\n]*out of `acting_hash`/);
 });
+
+test("every API-SURFACE row points at a real symbol on the line it names", () => {
+  const doc = fs.readFileSync(path.join(ROOT, "API-SURFACE.md"), "utf8");
+  const rows = doc.match(/^\| `([^`]+)` \| `([^`]+):(\d+)` \|/gm) || [];
+  assert.ok(rows.length >= 20, `expected the surface map rows, saw ${rows.length}`);
+  for (const row of rows) {
+    const m = row.match(/^\| `([^`]+)` \| `([^`]+):(\d+)` \|/)!;
+    const [, symbol, file, lineNo] = m;
+    const src = fs.readFileSync(path.join(ROOT, file), "utf8").split("\n");
+    const line = src[Number(lineNo) - 1] ?? "";
+    assert.ok(
+      line.includes(symbol),
+      `API-SURFACE.md: ${file}:${lineNo} should define ${symbol}, found: ${line.trim()}`
+    );
+  }
+});
+
+test("the API surface map is listed in the README", () => {
+  assert.ok(readme.includes("API-SURFACE.md"), "README does not mention API-SURFACE.md");
+});

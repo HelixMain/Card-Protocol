@@ -1,0 +1,74 @@
+# API and authorization surface
+
+Every entry point this repo exports, what it checks before it acts, and what it
+deliberately leaves to the caller. One row per public entry, for both
+implementations. Line numbers are checked by `src/tests/docs.test.ts`, so a
+stale row fails the build.
+
+The rule behind the map: **rendering and hashing are total, checking is
+separate.** A hasher that refused unusual input could not hash the card it is
+asked to prove, so validation lives in named checks the caller runs, not hidden
+in the hasher.
+
+## Entry points
+
+| Entry | Location | Validates before acting | Leaves to the caller |
+|---|---|---|---|
+| `canonicalJson` | `implementations/typescript/src/business-md.ts:11` | Shape only: rejects non-finite numbers, prunes empty objects/arrays bottom-up | Card schema, tiers, secrets |
+| `cardHash` | `implementations/typescript/src/business-md.ts:73` | None beyond canonicalization; strips `hash` and `_`-prefixed keys from its own input | Card schema; hash is a fingerprint, not an approval |
+| `actingHash` | `implementations/typescript/src/card-md.ts:31` | Keys fixed to the seven acting keys; never reads `field_provenance` or `ports` | Whether those claims are true |
+| `emitCardMd` | `implementations/typescript/src/card-md.ts:155` | None: it renders the card it is given, so round-trips cannot lose data | Schema validation and `findSecretMaterial` before publishing |
+| `parseCardMd` | `implementations/typescript/src/card-md-parse.ts:219` | Rejects any `format` other than `business-card/0.1` or `0.2`; tolerates legacy labels | Hash and `acting_hash` (see `verifyCardMd`) |
+| `verifyCardMd` | `implementations/typescript/src/card-md-parse.ts:514` | Recomputes `acting_hash` first, then `hash`, and returns `{ok, reason}`; never throws on a bad document | Tier hashes, schema, secrets |
+| `tierViews` | `implementations/typescript/src/tiers.ts:100` | Requires `card.id`, otherwise throws | That the input card was hash-verified |
+| `verifyTierHash` | `implementations/typescript/src/tiers.ts:153` | Canonical-hashes the view it is given and compares | That the view is decrypted from the right tier |
+| `validateCredentialRef` | `implementations/typescript/src/provider-ports.ts:203` | Scheme, lowercase scope, tenant length, slot grammar, allowed query keys, no secret shapes, no repairs | Whether the referenced secret still exists |
+| `findSecretMaterial` | `implementations/typescript/src/provider-ports.ts:228` | Walks a whole document and reports every secret-shaped value with its path | Nothing; it is a report, not a blocker |
+| `validateProviderManifest` | `implementations/typescript/src/provider-ports.ts:299` | Port name, capability names, auth kinds, credential refs, limits, unsupported declarations | Provider vendor behaviour |
+| `validatePorts` | `implementations/typescript/src/provider-ports.ts:433` | Port names, binding shape, priority, pin format, capability refs | Whether an adapter is reachable now |
+| `selectProvider` | `implementations/typescript/src/provider-ports.ts:595` | Port and capability names, manifest resolution, contract pin, capability cover; refuses with a normalized code instead of degrading | Actually calling the provider |
+| `normalizeProviderError` | `implementations/typescript/src/provider-ports.ts:166` | Maps status and payload onto six codes, including `retryable` | Retry policy |
+| `canonical_json` | `implementations/python/canonical.py:52` | Same rules as `canonicalJson` | Same |
+| `canonical_hash` | `implementations/python/canonical.py:59` | Same as `cardHash` | Same |
+| `acting_hash` | `implementations/python/canonical.py:81` | Same as `actingHash` | Same |
+| `tier_views` | `implementations/python/tiers.py:79` | Requires `id` | Same |
+| `verify_tier_hash` | `implementations/python/tiers.py:122` | Same as `verifyTierHash` | Same |
+| `validate_credential_ref` | `implementations/python/provider_ports.py:199` | Same as `validateCredentialRef` | Same |
+| `find_secret_material` | `implementations/python/provider_ports.py:220` | Same as `findSecretMaterial` | Same |
+| `validate_provider_manifest` | `implementations/python/provider_ports.py:288` | Same as `validateProviderManifest` | Same |
+| `validate_ports` | `implementations/python/provider_ports.py:419` | Same as `validatePorts` | Same |
+| `select_provider` | `implementations/python/provider_ports.py:566` | Same as `selectProvider` | Same |
+
+## Executable entry points
+
+There is no CLI and no `bin` entry in `package.json` ([gap 1](#gaps)). The only
+things you can run are the conformance scripts, and they are read-only:
+
+| Script | Reads | Writes | Exit code |
+|---|---|---|---|
+| `conformance/check_tier_parity.py` | fixtures, both implementations | nothing | non-zero on any parity or tier-hash mismatch |
+| `conformance/check_provider_parity.py` | provider cases, both implementations | nothing | non-zero on any case or message mismatch |
+| `conformance/scan_secrets.py` | every tracked file | nothing | non-zero on an unexpected or stale allow-list entry |
+| `conformance/vectors/generate_canonical.py --check` | vectors | nothing with `--check` | non-zero if a vector does not reproduce |
+
+## Gaps
+
+1. **No CLI.** `package.json` declares no `bin`, so a verifier runs through the
+   library or not at all. A one-file CLI that pipes a `CARD.md` through
+   `verifyCardMd` and prints the result would close it; it must not grow its own
+   parsing.
+2. **`emitCardMd` does not refuse secret-shaped input.** It is a renderer, so a
+   caller can publish a card with a literal key in it. `findSecretMaterial`
+   exists for exactly this check and the conformance scripts run it over the
+   repo, but the emitter itself stays total. Recommended fix, if you want a
+   guard: an opt-in `emitCardMd(card, changelog, { checkSecrets: true })`.
+3. **`verifyCardMd` checks integrity, not authorization.** A document whose
+   hashes hold says nothing about who may read which tier; tier decisions are
+   the caller's, with `verifyTierHash` as the primitive.
+4. **`tierViews` trusts its input.** Calling it on an unverified card yields
+   views of unverified data. This is why `verifyCardMd` runs first in every
+   test and script here.
+
+None of these are open holes today: the conformance scripts always verify
+before they read, and the secret scan gates every commit. They are recorded so
+the next reader does not assume a guarantee this repo does not make.

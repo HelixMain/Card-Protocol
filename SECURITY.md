@@ -1,9 +1,9 @@
 # Security audit — card-protocol
 
 **Scope:** this repository only (`card-protocol`; GitHub remote
-`HelixMain/Card-Protocol`). **Last run:** 2026-12-14.
+`HelixMain/Card-Protocol`). **Last run:** 2026-12-14 (dependency split and fixture proof added).
 
-Two checks, both reproducible from a clean checkout.
+Three checks, all reproducible from a clean checkout.
 
 ## 1. Secret scan
 
@@ -18,16 +18,16 @@ applies the same secret shapes the runtime validator rejects: PEM private keys,
 `Basic`, `AccountKey=`. Patterns come from `implementations/python/provider_ports.py`,
 so a shape the core rejects is a shape the repo may not contain.
 
-**Result 2026-12-14: PASS.** 39 tracked files scanned, 0 unexpected hits. 15
-secret-shaped hits are allow-listed, in four files only, each already reported
-on every run:
+**Result 2026-12-14: PASS.** 42 tracked files scanned, 0 unexpected hits, 0
+stale allow-list entries. 16 secret-shaped hits are allow-listed, in four files
+only, each printed on every run:
 
 | File | Kind | Why it is there |
 |---|---|---|
-| `conformance/providers/cases.json` | `sk-`, `sk_live_`, `Bearer` | negative fixtures: the validator must reject them |
-| `conformance/providers/collect_ts.js` | probe list | the parity collector names what it probes |
-| `conformance/check_provider_parity.py` | probe list | same, Python side |
-| `implementations/typescript/src/tests/provider-ports.test.ts` | `sk_live_`, `AKIA…`, PEM | negative fixtures |
+| `conformance/providers/cases.json` | `sk-` (2), `sk_live_` (2), `Bearer` (1) | negative fixtures: the validator must reject them |
+| `conformance/providers/collect_ts.js` | `AKIA…`, `Bearer`, PEM, `sk-` (4) | the parity collector names the shapes it probes |
+| `conformance/check_provider_parity.py` | `AKIA…`, `Bearer`, PEM, `sk-` (4) | same, Python side |
+| `implementations/typescript/src/tests/provider-ports.test.ts` | `AKIA…`, PEM, `sk_live_` (3) | negative fixtures: a secret pasted as a reference |
 
 Allow-list rules: keyed by exact `(path, kind)` with a cap, never by directory,
 every allowed hit printed on every run, and a stale entry fails the scan. A key
@@ -37,17 +37,58 @@ Not covered: git history (working tree only) and hosted secret-scanning
 integrations. If history matters, scan it with `gitleaks` or `trufflehog`
 before any public launch; that is a user decision, not done here.
 
-## 2. Dependencies
+## 2. Fixtures prove themselves against the validator
+
+A scan answers "is there a secret in this repo". It does not answer "would a
+stranger copying our example get a working, dangerous value". So the fixtures
+also run through the runtime tools:
+
+```bash
+npm test --prefix implementations/typescript   # credential-fixtures.test.ts
+```
+
+`src/tests/credential-fixtures.test.ts` asserts, for every published example:
+
+- every `cred://` reference in `conformance/fixtures/*.json`,
+  `conformance/providers/replacement.json` and `manifest.example.json` is
+  accepted by `validateCredentialRef` (the same check an adapter runs at load
+  time), so no example is valid-looking but broken;
+- `findSecretMaterial` over each of those documents returns nothing, so no
+  example carries a literal key, token or PEM block anywhere, not just in a
+  `credential_ref` field;
+- the tiered fixture's whole `ports` map passes `validatePorts`;
+- in `cases.json`, the `valid` and `invalid` lists agree with the validator, and
+  every refused reference in the file is the input of a case whose expected
+  result is a refusal. A negative fixture cannot silently become a positive one.
+
+**Result 2026-12-14: PASS**, 5 tests, 0 failures.
+
+## 3. Dependencies
 
 ```bash
 npm audit --prefix implementations/typescript
 npm ls --all --prefix implementations/typescript
 ```
 
-**TypeScript (`@card-protocol/core`):** 4 packages, 1 production, 3 development
-(`ajv`, `ajv-formats`, `typescript`, `@types/node`). `npm audit` reports
-**0 vulnerabilities** (0 info, low, moderate, high, critical), 3 dependencies
-in the audit tree.
+**TypeScript (`@card-protocol/core`):** 4 declared dev dependencies
+(`ajv`, `ajv-formats`, `typescript`, `@types/node`), no production
+dependencies, so a consumer installs nothing from us.
+
+```bash
+npm audit --prefix implementations/typescript            # everything
+npm audit --omit=dev --prefix implementations/typescript # production only
+```
+
+| Scope | Advisories | info | low | moderate | high | critical |
+|---|---|---|---|---|---|---|
+| Production (`--omit=dev`) | 0 | 0 | 0 | 0 | 0 | 0 |
+| Development | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Both commands print `found 0 vulnerabilities`. Nothing to fix, therefore no
+version bump and no `overrides` entry: an override that silences an advisory
+without a real upgrade is how a papered-over hole looks, and this repo has no
+advisory to silence. When one appears, the fix goes in as a failing test plus a
+real range bump, or it is reported here as unfixed.
 
 **Python (`implementations/python`, `conformance/`):** standard library only.
 Verified by AST import scan: no non-stdlib imports outside the repo's own
@@ -58,6 +99,9 @@ pin.
 hashes, validates and renders strings. The one dependency used at test time
 (ajv) validates the JSON Schemas; production callers can skip it and use the
 hand-written validators.
+
+The entry points and what each one checks before it acts are in
+[API-SURFACE.md](API-SURFACE.md).
 
 ## Re-run cadence
 

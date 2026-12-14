@@ -120,8 +120,7 @@ export function tierViews(card: any): TierViews {
     field_provenance: provenanceSummary(card),
   };
 
-  // Owner view: everything. Full provenance replaces the summary.
-  // Owner view: everything. Appendix content is carried at top level by the
+  // Owner view: everything. Full provenance replaces the summary. Appendix content is carried at top level by the
   // emitter/parser (strategy, customers, competitors, insights, visual) with
   // `appendix` as the free-form bag; all of it belongs to the owner.
   const ownerView: any = {

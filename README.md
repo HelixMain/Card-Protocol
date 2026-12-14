@@ -25,7 +25,8 @@ This repo holds the **protocol**, not any company's implementation of it. Compan
 | `conformance/vectors/` | 17 golden canonical JSON + SHA-256 vectors |
 | `conformance/providers/` | Provider surface and replacement cases, shared by both implementations |
 | `conformance/scan_secrets.py` | Repo-wide secret scan (tracked files, allow-listed fixtures only) |
-| `SECURITY.md` | Secret-scan and dependency audit record |
+| `SECURITY.md` | Secret scan, fixture credential proof, dependency audit |
+| `API-SURFACE.md` | Every exported entry point (parse, emit, verify, canonicalize, tiers) with what it validates first, plus known gaps |
 
 ## The rules, briefly
 
