@@ -52,6 +52,18 @@ python3 conformance/vectors/generate_canonical.py --check
 python3 conformance/scan_secrets.py             # repo-wide secret shapes
 ```
 
+One document, checked:
+
+```bash
+npm install --prefix implementations/typescript
+node implementations/typescript/dist/cli.js CARD.md
+```
+
+`card-verify` returns 0 verified, 1 integrity failure, 2 unreadable document,
+3 usage error, 4 secret-shaped content with `--secrets`. It wraps
+`verifyCardMd`, so it has no parser of its own. The full table is in
+[API-SURFACE.md](API-SURFACE.md).
+
 ## License
 
 MIT. The standard wins by adoption.

@@ -1,4 +1,7 @@
 {
+  "bin": {
+    "card-verify": "dist/cli.js"
+  },
   "description": "CARD.md protocol core: canonicalization, hash chain, Markdown emitter/parser/verifier for business-card/0.2",
   "devDependencies": {
     "@types/node": "^20.0.0",

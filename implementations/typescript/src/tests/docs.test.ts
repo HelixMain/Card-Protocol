@@ -81,3 +81,17 @@ test("every API-SURFACE row points at a real symbol on the line it names", () =>
 test("the API surface map is listed in the README", () => {
   assert.ok(readme.includes("API-SURFACE.md"), "README does not mention API-SURFACE.md");
 });
+
+test("every CLI exit code in the code is documented in the README", () => {
+  const { EXIT } = require("../cli");
+  const codes = Object.values(EXIT) as number[];
+  assert.deepEqual(codes.sort(), [0, 1, 2, 3, 4]);
+  const section = readme.slice(readme.indexOf("`card-verify` returns 0"));
+  for (const code of codes) {
+    assert.match(
+      section.slice(0, 400),
+      new RegExp(`\\b${code}\\b`),
+      `README does not document exit code ${code}`
+    );
+  }
+});

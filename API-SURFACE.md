@@ -41,31 +41,45 @@ in the hasher.
 
 ## Executable entry points
 
-There is no CLI and no `bin` entry in `package.json` ([gap 1](#gaps)). The only
-things you can run are the conformance scripts, and they are read-only:
+`card-verify` is the one command. It is a wrapper: all parsing, hashing and
+secret detection belongs to `verifyCardMd` and `findSecretMaterial`, and the CLI
+only chooses an exit code and a line of text.
+
+```bash
+card-verify CARD.md              # verify a file
+card-verify - < CARD.md          # verify stdin
+card-verify CARD.md --secrets    # also refuse secret-shaped content
+card-verify CARD.md --json       # machine-readable result, same codes
+```
+
+| Exit | Meaning | What produced it |
+|---|---|---|
+| 0 | verified | `verifyCardMd` reproduced `acting_hash` and `hash` |
+| 1 | integrity failure | a hash does not match the content |
+| 2 | unreadable document | parse or frontmatter-format error |
+| 3 | usage error | no input, two inputs, unknown flag, unreadable file |
+| 4 | secret-shaped content | `--secrets` found a value `findSecretMaterial` rejects |
+
+The conformance scripts are read-only and have their own exit codes:
 
 | Script | Reads | Writes | Exit code |
 |---|---|---|---|
 | `conformance/check_tier_parity.py` | fixtures, both implementations | nothing | non-zero on any parity or tier-hash mismatch |
 | `conformance/check_provider_parity.py` | provider cases, both implementations | nothing | non-zero on any case or message mismatch |
-| `conformance/scan_secrets.py` | every tracked file | nothing | non-zero on an unexpected or stale allow-list entry |
+| `conformance/scan_secrets.py` | every non-ignored file, tracked or not | nothing | non-zero on an unexpected or stale allow-list entry |
 | `conformance/vectors/generate_canonical.py --check` | vectors | nothing with `--check` | non-zero if a vector does not reproduce |
 
 ## Gaps
 
-1. **No CLI.** `package.json` declares no `bin`, so a verifier runs through the
-   library or not at all. A one-file CLI that pipes a `CARD.md` through
-   `verifyCardMd` and prints the result would close it; it must not grow its own
-   parsing.
-2. **`emitCardMd` does not refuse secret-shaped input.** It is a renderer, so a
+1. **`emitCardMd` does not refuse secret-shaped input by default.** It is a renderer, so a
    caller can publish a card with a literal key in it. `findSecretMaterial`
    exists for exactly this check and the conformance scripts run it over the
    repo, but the emitter itself stays total. Recommended fix, if you want a
    guard: an opt-in `emitCardMd(card, changelog, { checkSecrets: true })`.
-3. **`verifyCardMd` checks integrity, not authorization.** A document whose
+2. **`verifyCardMd` checks integrity, not authorization.** A document whose
    hashes hold says nothing about who may read which tier; tier decisions are
    the caller's, with `verifyTierHash` as the primitive.
-4. **`tierViews` trusts its input.** Calling it on an unverified card yields
+3. **`tierViews` trusts its input.** Calling it on an unverified card yields
    views of unverified data. This is why `verifyCardMd` runs first in every
    test and script here.
 
