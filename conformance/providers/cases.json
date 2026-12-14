@@ -424,6 +424,25 @@
     },
     "name": "non-semver version",
     "reason": "adapter releases are semantic versions"
+   },
+   {
+    "manifest": {
+     "auth": {
+      "kind": "none"
+     },
+     "capabilities": [
+      {
+       "name": "avatar_render.upscale"
+      }
+     ],
+     "format": "provider-manifest/0.2",
+     "id": "upscale_as_model",
+     "port": "model",
+     "version": "1.0.0"
+    },
+    "name": "new capability declared under the wrong port",
+    "reason": "names are port-scoped: a model adapter cannot declare avatar_render.upscale",
+    "schema_visible": false
    }
   ],
   "valid": [
@@ -494,6 +513,66 @@
      "avatar_render.stream"
     ],
     "version": "2.0.1"
+   },
+   {
+    "auth": {
+     "kind": "none"
+    },
+    "capabilities": [
+     {
+      "limits": {
+       "timeout_ms": 30000
+      },
+      "name": "web.fetch",
+      "streaming": false
+     }
+    ],
+    "format": "provider-manifest/0.2",
+    "id": "web_fetch_local",
+    "port": "web",
+    "version": "1.0.0"
+   },
+   {
+    "auth": {
+     "kind": "none",
+     "test_capability": "model.vision"
+    },
+    "capabilities": [
+     {
+      "name": "model.vision"
+     },
+     {
+      "name": "model.ocr"
+     }
+    ],
+    "format": "provider-manifest/0.2",
+    "id": "vision_ocr_local",
+    "port": "model",
+    "version": "1.0.0"
+   },
+   {
+    "auth": {
+     "kind": "api_key",
+     "test_capability": "avatar_render.upscale"
+    },
+    "capabilities": [
+     {
+      "deterministic": false,
+      "name": "avatar_render.upscale"
+     },
+     {
+      "name": "avatar_render.lip_sync",
+      "streaming": false
+     }
+    ],
+    "credential_ref_format": {
+     "scheme": "cred",
+     "version": 1
+    },
+    "format": "provider-manifest/0.2",
+    "id": "render_media_premium",
+    "port": "avatar_render",
+    "version": "1.0.0"
    }
   ]
  },
@@ -588,6 +667,46 @@
        "id": "tts_acme",
        "manifest_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
        "version": "1.4.0"
+      }
+     ]
+    }
+   },
+   {
+    "avatar_render": {
+     "capabilities": [
+      "avatar_render.upscale",
+      "avatar_render.lip_sync"
+     ],
+     "providers": [
+      {
+       "credential_ref": "cred://org_demo0001/render_media_premium/primary",
+       "id": "render_media_premium",
+       "version": "1.0.0"
+      }
+     ]
+    },
+    "model": {
+     "capabilities": [
+      "model.vision",
+      "model.ocr"
+     ],
+     "providers": [
+      {
+       "credential_ref": "cred://org_demo0001/vision_ocr_local/primary",
+       "id": "vision_ocr_local",
+       "version": "1.0.0"
+      }
+     ]
+    },
+    "web": {
+     "capabilities": [
+      "web.fetch"
+     ],
+     "providers": [
+      {
+       "credential_ref": "cred://org_demo0001/web_fetch_local/primary",
+       "id": "web_fetch_local",
+       "version": "1.0.0"
       }
      ]
     }

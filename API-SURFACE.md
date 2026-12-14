@@ -22,28 +22,28 @@ in the hasher.
 | `verifyCardMd` | `implementations/typescript/src/card-md-parse.ts:525` | Recomputes `acting_hash` first, then `hash`, and returns `{ok, reason}`; never throws on a bad document | Tier hashes, schema, secrets |
 | `tierViews` | `implementations/typescript/src/tiers.ts:100` | Requires `card.id`, otherwise throws | That the input card was hash-verified |
 | `verifyTierHash` | `implementations/typescript/src/tiers.ts:153` | Canonical-hashes the view it is given and compares | That the view is decrypted from the right tier |
-| `validateCredentialRef` | `implementations/typescript/src/provider-ports.ts:203` | Scheme, lowercase scope, tenant length, slot grammar, allowed query keys, no secret shapes, no repairs | Whether the referenced secret still exists |
-| `findSecretMaterial` | `implementations/typescript/src/provider-ports.ts:228` | Walks a whole document and reports every secret-shaped value with its path | Nothing; it is a report, not a blocker |
-| `validateProviderManifest` | `implementations/typescript/src/provider-ports.ts:299` | Port name, capability names, auth kinds, credential refs, limits, unsupported declarations | Provider vendor behaviour |
-| `validatePorts` | `implementations/typescript/src/provider-ports.ts:433` | Port names, binding shape, priority, pin format, capability refs | Whether an adapter is reachable now |
-| `selectProvider` | `implementations/typescript/src/provider-ports.ts:595` | Port and capability names, manifest resolution, contract pin, capability cover; refuses with a normalized code instead of degrading | Actually calling the provider |
-| `normalizeProviderError` | `implementations/typescript/src/provider-ports.ts:166` | Maps status and payload onto six codes, including `retryable` | Retry policy |
-| `parseCredentialRef` | `implementations/typescript/src/provider-ports.ts:777` | Splits a grammar-valid reference into scope, provider, slot, `kid`, `rot`; returns `null` instead of repairing it | Whether the vault slot holds that kid |
-| `resolveCredentialRotation` | `implementations/typescript/src/provider-ports.ts:803` | Reference shape, ISO `now`, slot state (one active kid, at most one in grace, no duplicates). Names five refusals, each mapped onto the six codes, and never re-points a retired kid | Whether the vault honours a rotation or a `rot` hint |
-| `validateRotationBinding` | `implementations/typescript/src/provider-ports.ts:880` | Credential-ref validity first (including the literal-key refusal), then the manifest's `credential_ref_format.rotation` rule | Vault slot state |
+| `validateCredentialRef` | `implementations/typescript/src/provider-ports.ts:204` | Scheme, lowercase scope, tenant length, slot grammar, allowed query keys, no secret shapes, no repairs | Whether the referenced secret still exists |
+| `findSecretMaterial` | `implementations/typescript/src/provider-ports.ts:229` | Walks a whole document and reports every secret-shaped value with its path | Nothing; it is a report, not a blocker |
+| `validateProviderManifest` | `implementations/typescript/src/provider-ports.ts:300` | Port name, capability names, auth kinds, credential refs, limits, unsupported declarations | Provider vendor behaviour |
+| `validatePorts` | `implementations/typescript/src/provider-ports.ts:434` | Port names, binding shape, priority, pin format, capability refs | Whether an adapter is reachable now |
+| `selectProvider` | `implementations/typescript/src/provider-ports.ts:596` | Port and capability names, manifest resolution, contract pin, capability cover; refuses with a normalized code instead of degrading | Actually calling the provider |
+| `normalizeProviderError` | `implementations/typescript/src/provider-ports.ts:167` | Maps status and payload onto six codes, including `retryable` | Retry policy |
+| `parseCredentialRef` | `implementations/typescript/src/provider-ports.ts:778` | Splits a grammar-valid reference into scope, provider, slot, `kid`, `rot`; returns `null` instead of repairing it | Whether the vault slot holds that kid |
+| `resolveCredentialRotation` | `implementations/typescript/src/provider-ports.ts:804` | Reference shape, ISO `now`, slot state (one active kid, at most one in grace, no duplicates). Names five refusals, each mapped onto the six codes, and never re-points a retired kid | Whether the vault honours a rotation or a `rot` hint |
+| `validateRotationBinding` | `implementations/typescript/src/provider-ports.ts:881` | Credential-ref validity first (including the literal-key refusal), then the manifest's `credential_ref_format.rotation` rule | Vault slot state |
 | `canonical_json` | `implementations/python/canonical.py:52` | Same rules as `canonicalJson` | Same |
 | `canonical_hash` | `implementations/python/canonical.py:59` | Same as `cardHash` | Same |
 | `acting_hash` | `implementations/python/canonical.py:81` | Same as `actingHash` | Same |
 | `tier_views` | `implementations/python/tiers.py:79` | Requires `id` | Same |
 | `verify_tier_hash` | `implementations/python/tiers.py:122` | Same as `verifyTierHash` | Same |
-| `validate_credential_ref` | `implementations/python/provider_ports.py:199` | Same as `validateCredentialRef` | Same |
-| `find_secret_material` | `implementations/python/provider_ports.py:220` | Same as `findSecretMaterial` | Same |
-| `validate_provider_manifest` | `implementations/python/provider_ports.py:288` | Same as `validateProviderManifest` | Same |
-| `validate_ports` | `implementations/python/provider_ports.py:419` | Same as `validatePorts` | Same |
-| `select_provider` | `implementations/python/provider_ports.py:566` | Same as `selectProvider` | Same |
-| `parse_credential_ref` | `implementations/python/provider_ports.py:720` | Same as `parseCredentialRef` | Same |
-| `resolve_credential_rotation` | `implementations/python/provider_ports.py:738` | Same as `resolveCredentialRotation` | Same |
-| `validate_rotation_binding` | `implementations/python/provider_ports.py:835` | Same as `validateRotationBinding` | Same |
+| `validate_credential_ref` | `implementations/python/provider_ports.py:200` | Same as `validateCredentialRef` | Same |
+| `find_secret_material` | `implementations/python/provider_ports.py:221` | Same as `findSecretMaterial` | Same |
+| `validate_provider_manifest` | `implementations/python/provider_ports.py:289` | Same as `validateProviderManifest` | Same |
+| `validate_ports` | `implementations/python/provider_ports.py:420` | Same as `validatePorts` | Same |
+| `select_provider` | `implementations/python/provider_ports.py:567` | Same as `selectProvider` | Same |
+| `parse_credential_ref` | `implementations/python/provider_ports.py:721` | Same as `parseCredentialRef` | Same |
+| `resolve_credential_rotation` | `implementations/python/provider_ports.py:739` | Same as `resolveCredentialRotation` | Same |
+| `validate_rotation_binding` | `implementations/python/provider_ports.py:836` | Same as `validateRotationBinding` | Same |
 
 ## Executable entry points
 

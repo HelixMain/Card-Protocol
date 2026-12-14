@@ -25,25 +25,28 @@ secret in the card. Both run in `npm test` and in `check_provider_parity.py`.
 
 ## 2. The ports
 
-Nine ports are defined. A card may bind any subset. A port name outside this
+Ten ports are defined. A card may bind any subset. A port name outside this
 list MUST use the `x-<vendor>` extension form.
 
 | Port | What flows through it | Checklist categories it covers |
 |---|---|---|
-| `model` | text generation, reasoning, embeddings, rerank | LLM, embeddings/rerank |
+| `model` | text generation, reasoning, embeddings, rerank, image understanding, OCR | LLM, embeddings/rerank, vision, OCR |
 | `speech` | speech to text, text to speech, voice listing | STT, TTS |
 | `telephony` | inbound/outbound calls, numbers, call control | telephony |
 | `realtime_media` | live audio/video sessions, ICE, offers/answers | realtime media |
 | `mesh` | store-and-forward relay messaging (e.g. Meshenger) | mesh |
 | `avatar_dna` | character parameters, appearance encoding | avatar DNA |
-| `avatar_render` | image, video and animated rendering of a character | avatar render, video, image |
+| `avatar_render` | image, video and animated rendering of a character, including media upscale and lip-sync | avatar render, video, image, upscale, lip-sync |
 | `memory` | storage, retrieval, knowledge chunks | memory/storage |
 | `identity` | card resolution, verification, acting-hash lookup | identity, search/browsing |
+| `web` | web page fetching and extraction (scrape/fetch) | scrape/fetch |
 
-`payments` and `search` have no dedicated port in 0.2: a payment provider is
-bound through the business's own systems (see `operations.systems`), and search
-is a capability of a `model` or `memory` adapter. If a real need appears, a
-dedicated port is added by annex revision, never invented inline.
+`payments` and `search` keep their 0.2 treatment: a payment provider is bound
+through the business's own systems (see `operations.systems`), and search is a
+capability of a `model` or `memory` adapter. `web` fetches a URL the caller
+names; it adds no search ranking and no payment flow. If a real need appears
+for another port, a dedicated port is added by annex revision (see §11), never
+invented inline.
 
 ## 3. Port bindings in the card
 
@@ -147,7 +150,7 @@ content-addressed by the card's optional `manifest_hash`.
 | `format` | yes | `provider-manifest/0.2` |
 | `id` | yes | stable lowercase adapter id, 3–63 chars `[a-z0-9._-]` |
 | `version` | yes | adapter release, semantic version |
-| `port` | yes | one of the nine ports, or `x-<vendor>` |
+| `port` | yes | one of the ten ports, or `x-<vendor>` |
 | `capabilities` | yes | at least one capability declaration (§5) |
 | `auth` | yes | `{ kind, test_capability? }` (§6) |
 | `credential_ref_format` | required unless `auth.kind` is `none` | §7 shape declaration |
@@ -194,6 +197,43 @@ check because their names contain a hyphen).
 - `streaming: true` means partial results arrive before completion.
 - `params_schema` points at a JSON Schema by URI or content hash. The manifest
   does not inline it.
+
+### 5.1 Canonical capability names
+
+The name grammar is open: an adapter may declare any port-scoped name that
+matches §5. For portability, amendment 1 (2026-12-14) names five capabilities
+that had no canonical name in the first 0.2 text. The identifier uses the
+standard term for the operation where one exists (`vision`, `ocr`, `lip_sync`),
+even when that term is a noun.
+
+| Capability | Port | Means | Boundaries |
+|---|---|---|---|
+| `web.fetch` | `web` | Fetch a URL the caller names and return the page content, optionally extracted to readable text or structured data (scrape/fetch) | No search ranking, no crawling beyond the requested URL; URL allow-lists and egress policy are operator policy, not card fields |
+| `model.vision` | `model` | Image understanding: images in, text or structured JSON out (caption, classify, answer questions about an image) | Understanding, not rendering or generating character media (`avatar_render`) |
+| `model.ocr` | `model` | Optical character recognition: text and layout extracted from images or document pages | Separate from `model.vision` so a card can require text extraction without general image understanding, or the reverse |
+| `avatar_render.upscale` | `avatar_render` | Image or video super-resolution: a larger or sharper output from a smaller input | A media transform, not generation; the adapter declares its factor in `params_schema` |
+| `avatar_render.lip_sync` | `avatar_render` | Animate a portrait or character image to match an audio track | Rendered output; an adapter that delivers it live during a session declares `streaming: true` on the capability |
+
+Why these ports:
+
+- **`web` is a new port.** Fetching an arbitrary URL is egress to the open web
+  with its own adapter class (crawler, headless browser or reader service),
+  its own rate limits and its own auth. Filing it under `memory` (a store),
+  `model` (inference) or `identity` (card verification) would let a card claim
+  one flow while requiring another.
+- **`model.vision` and `model.ocr` are capabilities of `model`.** They are
+  inference over non-text input, have the same manifest shape as text models,
+  and a multimodal adapter can declare them beside `model.generate` under one
+  credential. No new port is needed.
+- **`avatar_render.upscale` and `avatar_render.lip_sync` are capabilities of
+  `avatar_render`.** They produce or enhance character image and video output,
+  which is already that port's flow. No new port is needed.
+
+These names stay port-scoped: `web.fetch` is valid only on a `web` adapter, a
+`model` adapter cannot claim `avatar_render.upscale`, and a required capability
+an adapter does not declare is refused with `PORT_UNSUPPORTED_CAPABILITY` by
+`selectProvider` (§3.1), never silently degraded. No vendor, engine, endpoint
+or price appears in any of the names.
 
 ## 6. Auth interface kinds
 
@@ -381,7 +421,11 @@ Rules:
 - one or more cases per normalized error code, with expected `code` and
   `retryable`;
 - valid and invalid provider manifests;
-- valid and invalid card `ports` maps.
+- valid and invalid card `ports` maps;
+- the canonical capabilities from §5.1: a `web` adapter with `web.fetch`, a
+  `model` adapter with `model.vision` and `model.ocr`, an `avatar_render`
+  adapter with `avatar_render.upscale` and `avatar_render.lip_sync`, and a
+  capability declared under a port it does not belong to, which is refused.
 
 `conformance/providers/replacement.json` holds the replacement cases: one card,
 interchangeable manifests, and nine selection cases (baseline, rebuilt
@@ -414,3 +458,20 @@ system, never by surprise in the core:
 - secret values, encrypted or not;
 - per-customer provider selection policy (the card records the binding; the
   platform records who may change it).
+
+## 11. Amendments and contract index
+
+The provider surface is versioned by this annex and by the manifest format
+string. Both stay at `0.2`: the amendment below is additive, and changing the
+format string would change every manifest's contract hash and every card
+`manifest_hash` pin, which is exactly the break this annex avoids.
+
+| Contract | Version | Amendment | Date | Compatibility |
+|---|---|---|---|---|
+| `provider-ports-0.2` / `provider-manifest/0.2` | 0.2 (amendment 1) | Added port `web`; named canonical capabilities `web.fetch`, `model.vision`, `model.ocr`, `avatar_render.upscale`, `avatar_render.lip_sync`; §5.1 boundaries and §9 cases | 2026-12-14 | Additive: a card or manifest valid before this amendment is valid after it, with identical canonical bytes. Readers that do not know `web` fail closed on a manifest that uses it, as the unknown-enum rule requires. No CARD grammar, canonicalization rule, tier view, vector or hash input moved. |
+
+Consumers: any CARD builder that validates `provider-manifest/0.2` (the
+HelixMain/OMO provider registry is the first). A consumer that implements the
+port enum as a closed list must take this amendment before it can accept a
+`web` adapter; it does not need a card or manifest rewrite to accept documents
+that do not use the new names.

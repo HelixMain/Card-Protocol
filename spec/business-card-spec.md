@@ -161,7 +161,7 @@ Pointers to menus, PDFs, FAQs. Not the documents themselves.
 `field_provenance` — object keyed by field path (e.g. `"identity.name"`). Each value: `sources[]`, `confidence`, `extractor_agent`, `extracted_at`. Every acting-layer claim an agent might quote traces here. `field_provenance` is **not** part of `acting_hash` — it is metadata about claims, not quotable claims themselves.
 
 ### Ports
-`ports` records which provider adapters serve each capability port: `model`, `speech`, `telephony`, `realtime_media`, `mesh`, `avatar_dna`, `avatar_render`, `memory`, `identity`, plus `x-<vendor>` extensions. Each binding names an adapter `id`, its `version`, an optional `manifest_hash`, a `capability_subset`, a `credential_ref` and a fallback policy.
+`ports` records which provider adapters serve each capability port: `model`, `speech`, `telephony`, `realtime_media`, `mesh`, `avatar_dna`, `avatar_render`, `memory`, `identity`, `web`, plus `x-<vendor>` extensions. Each binding names an adapter `id`, its `version`, an optional `manifest_hash`, a `capability_subset`, a `credential_ref` and a fallback policy.
 
 - **References only.** No endpoints, model names or prices. Provider-specific configuration lives in that adapter's `provider-manifest/0.2` under `extensions.x-<vendor>`.
 - **No secrets.** A `credential_ref` is a vault pointer (`cred://…`), never a value. A card carrying a literal key is invalid.

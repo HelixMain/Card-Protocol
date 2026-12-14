@@ -1,7 +1,7 @@
 {
  "$id": "https://github.com/cryptonomicsed-byte/card-protocol/schema/provider-manifest.schema.json",
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$comment": "provider-ports-0.2 section 4. A provider declares what it can do; the card only references the manifest by id, version and content hash. Provider-specific configuration lives in extensions, never in the card.",
+ "$comment": "provider-ports-0.2 section 4, amendment 1 (2026-12-14): the port enum is widened with `web` and the canonical capability names web.fetch, model.vision, model.ocr, avatar_render.upscale and avatar_render.lip_sync are recognised under their ports. Additive only: existing cards and manifests, including their hashes, are unchanged. A provider declares what it can do; the card only references the manifest by id, version and content hash. Provider-specific configuration lives in extensions, never in the card.",
  "$defs": {
   "capability": {
    "additionalProperties": false,
@@ -15,7 +15,7 @@
      "$ref": "#/$defs/limits"
     },
     "name": {
-     "description": "Port-scoped name. First segment MUST equal the manifest's port.",
+     "description": "Port-scoped name. First segment MUST equal the manifest's port. The vocabulary is open within the pattern; canonical names from amendment 1 are web.fetch, model.vision, model.ocr, avatar_render.upscale and avatar_render.lip_sync (spec section 5.1).",
      "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$",
      "type": "string"
     },
@@ -172,8 +172,8 @@
    "$ref": "#/$defs/limits"
   },
   "port": {
-   "description": "The port this adapter serves. Extension ports use the x- prefix.",
-   "pattern": "^(telephony|mesh|realtime_media|avatar_dna|avatar_render|speech|model|memory|identity|x-[a-z0-9]+(-[a-z0-9]+)*)$",
+   "description": "The port this adapter serves: one of the ten declared ports (web added by amendment 1), or an x- extension port.",
+   "pattern": "^(telephony|mesh|realtime_media|avatar_dna|avatar_render|speech|model|memory|identity|web|x-[a-z0-9]+(-[a-z0-9]+)*)$",
    "type": "string"
   },
   "unsupported": {

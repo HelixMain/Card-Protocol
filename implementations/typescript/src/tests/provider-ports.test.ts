@@ -23,6 +23,7 @@ const {
   validatePorts,
   findSecretMaterial,
   secretKind,
+  selectProvider,
   PROVIDER_PORTS,
   AUTH_INTERFACE_KINDS,
   NORMALIZED_ERROR_CODES,
@@ -56,7 +57,7 @@ const validateManifest = ajv.compile(manifestSchema);
 const validateError = ajv.compile(errorSchema);
 
 test("case file declares the whole provider surface", () => {
-  assert.equal(PROVIDER_PORTS.length, 9);
+  assert.equal(PROVIDER_PORTS.length, 10);
   assert.equal(NORMALIZED_ERROR_CODES.length, 6);
   assert.equal(AUTH_INTERFACE_KINDS.length, 9);
   assert.ok(cases.credential_refs.valid.length >= 3);
@@ -157,4 +158,49 @@ test("credential refs never accept a bare secret in any segment", () => {
     "cred://org_demo0001/tts_acme/primary-----BEGIN PRIVATE KEY-----",
   ];
   for (const ref of refs) assert.equal(validateCredentialRef(ref).ok, false, ref);
+});
+
+test("amendment 1 canonical capabilities select under their own port", () => {
+  const byId: Record<string, any> = {};
+  for (const id of ["web_fetch_local", "vision_ocr_local", "render_media_premium"]) {
+    byId[id] = cases.manifests.valid.find((m: any) => m.id === id);
+    assert.ok(byId[id], `missing valid manifest fixture ${id}`);
+  }
+  const entry = (id: string) => [{ id, version: "1.0.0" }];
+
+  assert.ok(PROVIDER_PORTS.includes("web"));
+  assert.equal(
+    validateError({ code: "PORT_TIMEOUT", port: "web", retryable: true, capability: "web.fetch" }),
+    true,
+    "the error envelope accepts the web port"
+  );
+
+  // web is the new port; its adapter is selected by web.fetch.
+  const web = selectProvider("web", ["web.fetch"], entry("web_fetch_local"), byId);
+  assert.equal(web.ok, true, JSON.stringify(web.error));
+  assert.equal(web.manifest.port, "web");
+
+  // model: one adapter declares both vision and OCR.
+  const model = selectProvider("model", ["model.vision", "model.ocr"], entry("vision_ocr_local"), byId);
+  assert.equal(model.ok, true, JSON.stringify(model.error));
+
+  // avatar_render: upscale and lip_sync are capabilities of the existing port.
+  const render = selectProvider(
+    "avatar_render",
+    ["avatar_render.upscale", "avatar_render.lip_sync"],
+    entry("render_media_premium"),
+    byId
+  );
+  assert.equal(render.ok, true, JSON.stringify(render.error));
+
+  // A capability the adapter does not declare is refused, not degraded.
+  const missing = selectProvider(
+    "avatar_render",
+    ["avatar_render.lip_sync", "avatar_render.animate"],
+    entry("render_media_premium"),
+    byId
+  );
+  assert.equal(missing.ok, false);
+  assert.equal(missing.error.code, "PORT_UNSUPPORTED_CAPABILITY");
+  assert.equal(missing.error.retryable, false);
 });

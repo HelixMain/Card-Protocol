@@ -25,7 +25,7 @@
    "type": "string"
   },
   "port": {
-   "pattern": "^(telephony|mesh|realtime_media|avatar_dna|avatar_render|speech|model|memory|identity|x-[a-z0-9]+(-[a-z0-9]+)*)$",
+   "pattern": "^(telephony|mesh|realtime_media|avatar_dna|avatar_render|speech|model|memory|identity|web|x-[a-z0-9]+(-[a-z0-9]+)*)$",
    "type": "string"
   },
   "provider_id": {

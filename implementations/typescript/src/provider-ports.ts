@@ -30,6 +30,7 @@ export const PROVIDER_PORTS = [
   "model",
   "memory",
   "identity",
+  "web",
 ] as const;
 
 export type ProviderPort = (typeof PROVIDER_PORTS)[number];
@@ -63,7 +64,7 @@ export type NormalizedErrorCode = (typeof NORMALIZED_ERROR_CODES)[number];
 const CAPABILITY_RE = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$/;
 const PROVIDER_ID_RE = /^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$/;
 const SEMVER_RE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$/;
-const PORT_RE = /^(telephony|mesh|realtime_media|avatar_dna|avatar_render|speech|model|memory|identity|x-[a-z0-9]+(-[a-z0-9]+)*)$/;
+const PORT_RE = /^(telephony|mesh|realtime_media|avatar_dna|avatar_render|speech|model|memory|identity|web|x-[a-z0-9]+(-[a-z0-9]+)*)$/;
 const CRED_REF_RE =
   /^cred:\/\/(org|agent|user)_[A-Za-z0-9][A-Za-z0-9_-]{2,63}\/[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]\/[a-z][a-z0-9_-]{1,31}(\?(kid=[0-9]{1,9}(&rot=[0-9]{4}-[0-9]{2}-[0-9]{2})?|rot=[0-9]{4}-[0-9]{2}-[0-9]{2}(&kid=[0-9]{1,9})?))?$/;
 
@@ -312,7 +313,7 @@ export function validateProviderManifest(manifest: unknown): CheckResult {
   if (typeof manifest.version !== "string" || !SEMVER_RE.test(manifest.version))
     errors.push("version must be a semantic version such as 1.4.0");
   if (typeof manifest.port !== "string" || !PORT_RE.test(manifest.port))
-    errors.push("port must be one of the nine ports, or an x- extension port");
+    errors.push("port must be one of the ten ports, or an x- extension port");
 
   const port = typeof manifest.port === "string" ? manifest.port : "";
   const declared = new Set<string>();

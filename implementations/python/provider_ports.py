@@ -29,6 +29,7 @@ PROVIDER_PORTS = (
     "model",
     "memory",
     "identity",
+    "web",
 )
 
 AUTH_INTERFACE_KINDS = (
@@ -62,7 +63,7 @@ _SEMVER_RE = re.compile(
 )
 _PORT_RE = re.compile(
     r"^(telephony|mesh|realtime_media|avatar_dna|avatar_render|speech|model|"
-    r"memory|identity|x-[a-z0-9]+(-[a-z0-9]+)*)\Z"
+    r"memory|identity|web|x-[a-z0-9]+(-[a-z0-9]+)*)\Z"
 )
 _CRED_REF_RE = re.compile(
     r"^cred://(org|agent|user)_[A-Za-z0-9][A-Za-z0-9_-]{2,63}/"
@@ -303,7 +304,7 @@ def validate_provider_manifest(manifest):
     if not isinstance(manifest.get("version"), str) or not _SEMVER_RE.match(manifest["version"]):
         errors.append("version must be a semantic version such as 1.4.0")
     if not isinstance(manifest.get("port"), str) or not _PORT_RE.match(manifest["port"]):
-        errors.append("port must be one of the nine ports, or an x- extension port")
+        errors.append("port must be one of the ten ports, or an x- extension port")
 
     port = manifest["port"] if isinstance(manifest.get("port"), str) else ""
     declared = set()
