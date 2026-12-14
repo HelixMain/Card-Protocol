@@ -48,6 +48,12 @@ Sections in the Markdown document, in order:
 10. Changelog
 11. Appendix (optional — not quotable, not in `acting_hash`)
 
+The appendix carries the human subsections (Strategy, Customers, Competitors,
+Insights, Visual) and, as machine anchors under their own subheadings, the
+operator maps that must not be lost: `### Networks`, `### Infrastructure`,
+`### Ports`, and `### Data` for the free-form `appendix` bag. Each anchor is
+restored to its top-level card key on parse, so the card hash is unchanged.
+
 ## JSON key names (canonical)
 
 The spec prose and the implementation JSON keys differ in a few places. 0.2 canonizes the implementation keys. Use these names in JSON and code:
@@ -64,6 +70,9 @@ The spec prose and the implementation JSON keys differ in a few places. 0.2 cano
 | Version chain | `previous_version` (null on v1, integer after) |
 | Format (frontmatter only) | `format: business-card/0.2` — not restored into JSON |
 | Provider port bindings (operator, authorized tier) | `ports` — not part of `acting_hash` |
+| Sound assets | `voice.sonic` (legacy alias: top-level `sound`) |
+| Appendix content | top-level `strategy`, `customers`, `competitors`, `insights`, `visual`; `appendix` is the free-form bag |
+| Changelog | `changelog[]`, also returned separately by the parser and taken as the emitter's second argument |
 
 `updated` in the frontmatter maps to `created_at` in the JSON card (the emitter writes `card.updated_at ?? card.created_at`; the parser restores it as `card.created_at`). This is the round-trip stable key.
 
@@ -82,34 +91,68 @@ A company has a boot sound, the way a machine does. Three assets, each with a st
 - `voice_logo` — one spoken line: the name plus one welcome sentence. Under 6 seconds.
 - `ui_sounds` — notification, success, error. Each under 1.2 seconds. Error is round and quiet, never a buzz.
 
-```yaml
-sound:
-  logo: { state: staged, brief: "wooden knock, then a warm muted tone", asset: null, seconds: 4 }
-  voice_logo: { state: ready, line: "Welcome to …", voice: "<voice-id>", asset: "sha256:<hex>" }
-  ui:
-    notification: { state: staged, brief: "single gentle wooden knock" }
-    success: { state: staged, brief: "two rising soft notes" }
-    error: { state: staged, brief: "one low rounded tone, no buzz" }
+Canonical JSON in `voice.sonic`, with the Markdown labels in the last column:
+
+| JSON key | Markdown label | Meaning |
+|---|---|---|
+| `sonic_logo` | `logo` | boot mark |
+| `voice_logo.script` | `line` | the spoken line |
+| `voice_logo.voice_profile` | `voice` | voice id used to render it |
+| `asset_ref` | `asset` | content hash (`sha256:<hex>`), or `null` while staged |
+| `description` | `brief` | what the asset should sound like |
+| `duration_s` | `seconds` | length in seconds |
+| `ui_sounds[]` | `ui` | notification, success, error |
+
+```json
+"voice": {
+  "sonic": {
+    "sonic_logo": { "description": "wooden knock, then a warm muted tone", "duration_s": 4 },
+    "voice_logo": { "script": "Welcome to …", "voice_profile": "<voice-id>", "asset_ref": "sha256:<hex>" },
+    "ui_sounds": [
+      { "description": "single gentle wooden knock" },
+      { "description": "two rising soft notes" },
+      { "description": "one low rounded tone, no buzz" }
+    ]
+  }
+}
 ```
 
 Rules:
 
+- **State is derived, not stored.** JSON has no `state` key: an asset is `ready` when `asset_ref` is set and non-null, otherwise `staged`. `retired` is recorded by clearing `asset_ref` and keeping the brief, or by the deployment that owns the bytes.
 - A state becomes `ready` only when the asset file exists. A brief is not an asset.
-- `asset` is a content hash (`sha256:<hex>`), never a bare filename. Filenames are not content-addressed.
+- `asset_ref` is a content hash (`sha256:<hex>`), never a bare filename. Filenames are not content-addressed.
 - A voice agent may play `ready` assets only. It must never play `staged` ones.
+- A legacy top-level `sound` map (Markdown-shaped: `logo`/`voice_logo`/`ui` with `brief`/`line`/`voice`/`asset`) is accepted on read and normalized into `voice.sonic`. New cards write `voice.sonic` only.
 - `draft` status does not block rendering, but machine-rendered audio is not owner confirmation: the owner confirms the *line*, and confirmation is recorded in `field_provenance` before `status` leaves `draft`.
 
 ### Offer
 A list. Each row: `name`, `kind`, `orderable`, `price` (number or null), `confidence`. Null price is allowed. A made-up price is not — the agent refuses and hands off.
 
 ### Operations
-`hours`, `channels`, `delivery_fence`, `catering`, `human_confirm` (acts requiring a human), `response_sla` (how quickly the agent promises to reply, e.g. `"within 24 hours"`), and `pipeline_stages` (the ordered stages a lead moves through, e.g. `["new","contacted","booked"]`). Both are part of the acting layer, so changing either moves `acting_hash`.
+All of it is acting-layer: changing any of it moves `acting_hash`.
+
+| JSON key | Markdown label | Meaning |
+|---|---|---|
+| `hours` | `Hours` | opening hours |
+| `channels` | `Channels` | how customers reach the business |
+| `delivery_fence` | `Delivery` | delivery area limit |
+| `catering` | `Catering` | catering availability, e.g. `"yes, 48h notice"` |
+| `catering_lead_time` | `Catering lead time` | notice needed for catering, e.g. `"48h"` |
+| `human_confirm` | `Human confirm` | acts requiring a human (short form) |
+| `requires_human_confirm` | `Requires human confirm` | the same list under the tier annex's spelling |
+| `systems` | `Systems` | operator systems: POS, booking |
+| `response_sla` | `Response SLA` | promised reply time, e.g. `"within 24 hours"` |
+| `pipeline_stages` | `Pipeline stages` | ordered lead stages, e.g. `["new","contacted","booked"]` |
+| `notes` | `Notes` | free-form operator note |
+
+`human_confirm` and `requires_human_confirm` are two spellings of one concept: the tier annex uses the long form, older cards and the emitter's short label use the other. Both are read and both survive a round-trip; a card keeps whichever it used. The same applies to `catering` and `catering_lead_time`, which are distinct fields, not aliases.
 
 ### Policy
 refunds, cancellations, allergens, alcohol, promises the agent must not make. Empty means hand off, not guess.
 
 ### Handoff
-when, channel, after-hours behavior.
+`when`, `open_hours`, `channel`, `after_hours`, `to_human[]`, `contact`.
 
 ### Knowledge
 Pointers to menus, PDFs, FAQs. Not the documents themselves.

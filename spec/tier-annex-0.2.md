@@ -325,6 +325,10 @@ Rules:
    `visibility: authorized` for operator-only channels.
 5. Network entries land in tier views per their visibility:
    `networks.voice` is part of the `public_view` and its hash.
+6. In `CARD.md` the map rides in the Appendix as a
+   `<!-- machine:networks {...} -->` anchor under `### Networks`, and is
+   restored to the top-level `networks` key on parse. Markdown is a view of
+   the card, so the map must not be lost in a round-trip.
 
 ## 13. Infrastructure map
 
@@ -354,6 +358,9 @@ Rules:
 3. **No secrets.** Credentials, keys, and tokens never appear here —
    the vault holds them; the card holds grant+scope only (standing rule).
 4. Infrastructure entries are part of the `authorized_view` and its hash.
+5. In `CARD.md` the map rides in the Appendix as a
+   `<!-- machine:infrastructure {...} -->` anchor under `### Infrastructure`,
+   and is restored to the top-level `infrastructure` key on parse.
 
 ## 14. Annex status
 

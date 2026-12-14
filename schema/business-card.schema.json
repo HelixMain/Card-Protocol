@@ -131,6 +131,46 @@
     "providers"
    ],
    "type": "object"
+  },
+  "sonicAsset": {
+   "$comment": "provider-independent sound asset in card JSON. Canonical keys are description/asset_ref/duration_s; the Markdown labels are brief/asset/seconds. State is derived: ready only when asset_ref is set, never stored in JSON.",
+   "additionalProperties": false,
+   "properties": {
+    "asset_ref": {
+     "description": "Content hash (sha256:<hex>) or null while staged.",
+     "pattern": "^(sha256:[0-9a-f]{64}|null)$",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "description": {
+     "type": "string"
+    },
+    "duration_s": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "sonic": {
+   "$comment": "voice.sonic: the canonical sound map. Top-level `sound` is the legacy Markdown-shaped alias and is normalized into this key on read.",
+   "additionalProperties": false,
+   "properties": {
+    "sonic_logo": {
+     "$ref": "#/$defs/sonicAsset"
+    },
+    "ui_sounds": {
+     "items": {
+      "$ref": "#/$defs/sonicAsset"
+     },
+     "type": "array"
+    },
+    "voice_logo": {
+     "$ref": "#/$defs/sonicAsset"
+    }
+   },
+   "type": "object"
   }
  },
  "$id": "https://github.com/cryptonomicsed-byte/card-protocol/schema/business-card.schema.json",
@@ -342,7 +382,8 @@
      "$ref": "#/$defs/soundAsset"
     }
    },
-   "type": "object"
+   "type": "object",
+   "description": "Legacy alias of voice.sonic, using the Markdown display shape (logo/voice_logo/ui with brief/line/voice/asset/seconds). Accepted on read and normalized into voice.sonic; the emitter writes voice.sonic."
   },
   "status": {
    "enum": [
@@ -403,6 +444,9 @@
       "type": "string"
      },
      "type": "array"
+    },
+    "sonic": {
+     "$ref": "#/$defs/sonic"
     }
    },
    "type": "object"

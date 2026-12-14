@@ -317,8 +317,13 @@ export function parseCardMd(md: string): ParsedCardMd {
       if (c !== null) o.channels = listVal(c, ",");
       const dv = kv(b, "Delivery"); if (dv !== null) o.delivery_fence = dv;
       const ct = kv(b, "Catering"); if (ct !== null) o.catering = ct;
+      const cl = kv(b, "Catering lead time"); if (cl !== null) o.catering_lead_time = cl;
       const hc = kv(b, "Human confirm"); if (hc !== null) o.human_confirm = listVal(hc, ";");
+      const rh = kv(b, "Requires human confirm");
+      if (rh !== null) o.requires_human_confirm = listVal(rh, ";");
       const sy = kv(b, "Systems"); if (sy !== null) o.systems = listVal(sy, ",");
+      const rs = kv(b, "Response SLA"); if (rs !== null) o.response_sla = rs;
+      const ps = kv(b, "Pipeline stages"); if (ps !== null) o.pipeline_stages = listVal(ps, ",");
       const nt = kv(b, "Notes"); if (nt !== null) o.notes = nt;
     }
     if (Object.keys(o).length) card.operations = o;
@@ -490,11 +495,17 @@ export function parseCardMd(md: string): ParsedCardMd {
       }
       if (Object.keys(vi).length) card.visual = vi;
     }
-    // Port bindings ride in the appendix as one machine anchor, and land back
-    // as a top-level card key (their canonical position).
-    const portAnchors = machineAnchors(sec["Appendix"] || [], "ports");
-    if (portAnchors.length && portAnchors[0] && typeof portAnchors[0] === "object")
-      card.ports = portAnchors[0];
+    // Appendix machine anchors land back as top-level card keys (their
+    // canonical position): port bindings, networks, infrastructure.
+    for (const [tag, key] of [
+      ["networks", "networks"],
+      ["infrastructure", "infrastructure"],
+      ["ports", "ports"],
+      ["appendix", "appendix"],
+    ] as Array<[string, string]>) {
+      const anchors = machineAnchors(sec["Appendix"] || [], tag);
+      if (anchors.length && anchors[0] && typeof anchors[0] === "object") card[key] = anchors[0];
+    }
   }
 
   return { card, changelog, frontmatter: fm };

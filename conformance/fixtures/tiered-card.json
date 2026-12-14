@@ -1,5 +1,5 @@
 {
-  "acting_hash": "e8c4cdd1244b3bc638f16fcd414b7fe04b519f557ddc86c5a9e2d1b460d232c4",
+  "acting_hash": "abc2ea3decd4f7fc643d1e59917409eb1ec765ae17f25732b9e3e36bec6bf9e5",
   "appendix": {
     "inferred_competitors": [
       "Chain Diner (inferred from category — confirm with owner)"
@@ -42,7 +42,7 @@
     "channel": "phone",
     "when": "after 10pm"
   },
-  "hash": "ffd11becd4c663f9677c1164f1565e00444f41a28ed5e5e4f7502c2611bd5d4b",
+  "hash": "360d36408f9a824f6430b991afe42975fab60b548b336468ccde5e00db8eed7b",
   "id": "dna_tier_exercise",
   "identity": {
     "address": "1 Conformance Way",
@@ -170,13 +170,6 @@
   },
   "previous_hash": "none",
   "previous_version": null,
-  "sound": {
-    "voice_logo": {
-      "asset": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "line": "Welcome to Tier Exercise Diner.",
-      "state": "ready"
-    }
-  },
   "status": "draft",
   "version": 2,
   "voice": {
@@ -191,6 +184,12 @@
     "tone": [
       "warm",
       "brisk"
-    ]
+    ],
+    "sonic": {
+      "voice_logo": {
+        "script": "Welcome to Tier Exercise Diner.",
+        "asset_ref": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
   }
 }

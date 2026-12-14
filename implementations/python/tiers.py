@@ -100,7 +100,10 @@ def tier_views(card: dict) -> dict:
 
     owner = {
         **authorized,
-        **_pick(card, ("appendix",)),
+        **_pick(
+            card,
+            ("appendix", "strategy", "customers", "competitors", "insights", "visual"),
+        ),
         "field_provenance": card.get("field_provenance") or {},
     }
 

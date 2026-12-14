@@ -329,3 +329,106 @@ test("round-trip: provider ports survive Markdown and stay out of acting_hash", 
   assert.equal(actingHash(p.card), before, "ports must not move the quotable surface");
   assert.equal(verifyCardMd(md).ok, true);
 });
+
+test("operations: every documented key keeps its own spelling", () => {
+  const card = {
+    ...CARD,
+    operations: {
+      hours: "9-5",
+      channels: ["phone"],
+      catering: "yes, with notice",
+      catering_lead_time: "48h",
+      human_confirm: ["refunds"],
+      requires_human_confirm: ["catering"],
+      response_sla: "within 24 hours",
+      pipeline_stages: ["new", "booked"],
+      systems: ["square"],
+      notes: "back door open",
+    },
+  };
+  const md = emitCardMd(card as any, CHANGELOG);
+  assert.match(md, /\*\*Catering:\*\* yes, with notice/);
+  assert.match(md, /\*\*Catering lead time:\*\* 48h/);
+  assert.match(md, /\*\*Human confirm:\*\* refunds/);
+  assert.match(md, /\*\*Requires human confirm:\*\* catering/);
+  assert.match(md, /\*\*Response SLA:\*\* within 24 hours/);
+  assert.match(md, /\*\*Pipeline stages:\*\* new, booked/);
+  const p = parseCardMd(md);
+  assert.deepEqual(p.card.operations, card.operations);
+});
+
+test("round-trip: networks, infrastructure, ports and free-form appendix survive", () => {
+  const card = {
+    ...CARD,
+    networks: { voice: { protocol: "meshenger", public_key: "a".repeat(64), addresses: ["100.64.0.1"] } },
+    infrastructure: { deployments: [{ id: "prod-1", provider: "hostinger", sandbox: "docker+gvisor" }] },
+    appendix: { inferred_competitors: ["Chain Diner"], review_themes: ["coffee"] },
+  };
+  const md = emitCardMd(card as any, CHANGELOG);
+  assert.match(md, /### Networks/);
+  assert.match(md, /### Infrastructure/);
+  assert.match(md, /machine:networks \{/);
+  assert.match(md, /machine:appendix \{/);
+  const p = parseCardMd(md);
+  assert.deepEqual(p.card.networks, card.networks);
+  assert.deepEqual(p.card.infrastructure, card.infrastructure);
+  assert.deepEqual(p.card.appendix, card.appendix);
+  assert.equal(verifyCardMd(md).ok, true);
+});
+
+test("round-trip: a legacy top-level sound map normalizes into voice.sonic", () => {
+  const card: any = { ...CARD };
+  delete card.voice;
+  card.voice = { tone: ["warm"] };
+  card.sound = { voice_logo: { state: "ready", line: "Hello.", voice: "v1", asset: "sha256:" + "b".repeat(64) } };
+  const md = emitCardMd(card, CHANGELOG);
+  assert.match(md, /## Sound/);
+  const p = parseCardMd(md);
+  assert.equal(p.card.sound, undefined);
+  // Legacy display keys normalize to the canonical voice.sonic JSON keys;
+  // the data itself must survive in full.
+  assert.deepEqual(p.card.voice.sonic, {
+    voice_logo: {
+      script: "Hello.",
+      voice_profile: "v1",
+      asset_ref: "sha256:" + "b".repeat(64),
+    },
+  });
+});
+
+test("round-trip: canonical voice.sonic keeps its keys and states", () => {
+  const card: any = {
+    ...CARD,
+    voice: {
+      ...CARD.voice,
+      sonic: {
+        sonic_logo: { description: "wooden knock", duration_s: 3 },
+        voice_logo: { script: "Welcome to Harbor & Bean.", asset_ref: "sha256:" + "c".repeat(64) },
+        ui_sounds: [{ name: "error", description: "low rounded tone", asset_ref: null }],
+      },
+    },
+  };
+  const md = emitCardMd(card, CHANGELOG);
+  assert.match(md, /logo: \{state: staged, brief: "wooden knock", seconds: 3\}/);
+  assert.match(md, /voice_logo: \{state: ready, line: "Welcome to Harbor & Bean\."/);
+  const p = parseCardMd(md);
+  assert.deepEqual(p.card.voice.sonic, card.voice.sonic);
+});
+
+test("tier owner view carries top-level appendix content", () => {
+  const { tierViews } = require("../tiers");
+  const card = {
+    ...CARD,
+    competitors: [{ name: "Chain Diner", inferred: true }],
+    insights: [{ title: "Themes", detail: "Regulars" }],
+  };
+  const views = tierViews(card as any);
+  assert.deepEqual(views.owner.competitors, card.competitors);
+  assert.deepEqual(views.owner.insights, card.insights);
+  assert.equal(views.public.competitors, undefined, "appendix content never reaches the public view");
+  const { canonicalJson } = require("../business-md");
+  assert.ok(
+    canonicalJson(views.public).length <= canonicalJson(views.authorized).length &&
+      canonicalJson(views.authorized).length <= canonicalJson(views.owner).length
+  );
+});

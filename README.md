@@ -14,6 +14,7 @@ This repo holds the **protocol**, not any company's implementation of it. Compan
 | `spec/tier-annex-0.2.md` | Public / authorized / owner tiers, envelope, networks, infrastructure |
 | `spec/provider-ports-0.2.md` | Provider ports: manifest, capabilities, auth kinds, credential references, error taxonomy |
 | `spec/migration-0.2-draft-to-versioned.md` | Migrating a 0.1 draft compiler output to 0.2 |
+| `spec/errata.md` | Resolved 0.1 ambiguities, with the 0.2 resolution for each |
 | `schema/business-card.schema.json` | JSON Schema for the card JSON (validators, codegen) |
 | `schema/provider-manifest.schema.json` | What an adapter declares; keeps provider fields out of the card |
 | `schema/credential-ref.schema.json` | Reference-only credential token (`cred://…`) |
@@ -22,17 +23,19 @@ This repo holds the **protocol**, not any company's implementation of it. Compan
 | `implementations/python/` | Canonical JSON, tier views and provider ports (byte-identical with TypeScript) |
 | `conformance/fixtures/` | Minimal and tiered card fixtures for cross-implementation checks |
 | `conformance/vectors/` | 17 golden canonical JSON + SHA-256 vectors |
-| `conformance/providers/` | Provider surface cases, shared by both implementations |
+| `conformance/providers/` | Provider surface and replacement cases, shared by both implementations |
+| `conformance/scan_secrets.py` | Repo-wide secret scan (tracked files, allow-listed fixtures only) |
+| `SECURITY.md` | Secret-scan and dependency audit record |
 
 ## The rules, briefly
 
 - `format: business-card/0.2` (current normative version; the emitter writes 0.2, and the parser still accepts legacy `business-card/0.1` cards on read). Frontmatter carries `version`, `previous_hash`, `hash`, `acting_hash`, `status` (`draft` | `owner-confirmed` | `live`).
-- The Acting layer (Identity, Voice, Sound, Offer, Operations, Policy, Handoff, Knowledge, Provenance) is quotable. The Appendix is not.
+- The Acting layer (Identity, Voice, Sound, Offer, Operations, Policy, Handoff, Knowledge) is quotable; its seven JSON keys are what `acting_hash` covers. `field_provenance` records where claims came from, so it is metadata and stays out of `acting_hash`. The Appendix is not quotable.
 - Real SHA-256 `hash` and `acting_hash`. `pending` is never a hash.
 - Canonicalization: strip `hash` and `_`-prefixed fields → normalize integral floats → prune empty arrays/objects bottom-up → sort keys → compact JSON. Every implementation must produce byte-identical bytes.
 - Draft cards are untrusted. Null price stays null — refuse and hand off, never invent.
 - Mutations mint a new version and preserve the hash chain. Inferred data never overwrites owner-confirmed data.
-- Sound assets are content hashes with honest states (`staged` → `ready` → `retired`). A voice agent may play `ready` only.
+- Sound assets live in `voice.sonic` as content hashes with honest states (`staged` → `ready` → `retired`). State is derived: `ready` only when `asset_ref` is set. A voice agent may play `ready` only.
 - `ports` binds capability ports to provider adapters by reference: provider id, version, capability subset, `cred://` credential reference. No provider-specific fields, no secrets, and not part of `acting_hash`.
 - `format` is the standard (`business-card/0.2`); `version` is this company's revision. Major bumps break, minor bumps only add optional fields, and an unchanged card keeps its canonical bytes.
 
@@ -45,6 +48,7 @@ npm test --prefix implementations/typescript   # round-trip, hash, schema, tiers
 python3 conformance/check_tier_parity.py        # TS vs Python tier bytes
 python3 conformance/check_provider_parity.py    # TS vs Python provider surface
 python3 conformance/vectors/generate_canonical.py --check
+python3 conformance/scan_secrets.py             # repo-wide secret shapes
 ```
 
 ## License

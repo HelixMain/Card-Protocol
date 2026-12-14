@@ -82,30 +82,55 @@ function emitSoundYaml(sonic: any): string[] {
   const L: string[] = ["```yaml", "sound:"];
   const pairs = (list: Array<[string, string]>) =>
     "{" + list.map(([k, v]) => `${k}: ${v}`).join(", ") + "}";
-  const stateOf = (a: any) => (a && a.asset_ref ? "ready" : "staged");
+  const assetOf = (a: any) => (a ? (a.asset_ref !== undefined ? a.asset_ref : a.asset) : undefined);
+  const briefOf = (a: any) => (a ? (a.description !== undefined ? a.description : a.brief) : undefined);
+  const secondsOf = (a: any) => (a ? (a.duration_s !== undefined ? a.duration_s : a.seconds) : undefined);
+  const stateOf = (a: any) =>
+    a && a.state ? String(a.state) : assetOf(a) ? "ready" : "staged";
 
-  const logo = sonic.sonic_logo || {};
+  // Canonical JSON shape is voice.sonic with sonic_logo / voice_logo /
+  // ui_sounds and keys description|asset_ref|duration_s|script|voice_profile.
+  // The Markdown below uses the display labels brief|asset|seconds|line|voice.
+  // Both spellings are accepted on read, so no card loses sound data.
+  const logo = sonic.sonic_logo || sonic.logo || {};
   const lp: Array<[string, string]> = [["state", stateOf(logo)]];
-  if ("description" in logo) lp.push(["brief", jstr(logo.description)]);
-  if ("asset_ref" in logo) lp.push(["asset", logo.asset_ref ? jstr(logo.asset_ref) : "null"]);
-  if ("duration_s" in logo) lp.push(["seconds", String(logo.duration_s)]);
+  const logoBrief = briefOf(logo);
+  if (logoBrief !== undefined) lp.push(["brief", jstr(String(logoBrief))]);
+  if (assetOf(logo) !== undefined) {
+    const a = assetOf(logo);
+    lp.push(["asset", a ? jstr(String(a)) : "null"]);
+  }
+  const logoSeconds = secondsOf(logo);
+  if (logoSeconds !== undefined) lp.push(["seconds", String(logoSeconds)]);
   L.push("  logo: " + pairs(lp));
 
   const vlogo = sonic.voice_logo || {};
   const vp: Array<[string, string]> = [["state", stateOf(vlogo)]];
-  if ("script" in vlogo) vp.push(["line", jstr(vlogo.script)]);
-  if ("voice_profile" in vlogo) vp.push(["voice", jstr(vlogo.voice_profile)]);
-  if ("asset_ref" in vlogo) vp.push(["asset", vlogo.asset_ref ? jstr(vlogo.asset_ref) : "null"]);
+  const line = vlogo.script !== undefined ? vlogo.script : vlogo.line;
+  if (line !== undefined) vp.push(["line", jstr(String(line))]);
+  const voiceProfile = vlogo.voice_profile !== undefined ? vlogo.voice_profile : vlogo.voice;
+  if (voiceProfile !== undefined) vp.push(["voice", jstr(String(voiceProfile))]);
+  if (assetOf(vlogo) !== undefined) {
+    const a = assetOf(vlogo);
+    vp.push(["asset", a ? jstr(String(a)) : "null"]);
+  }
   L.push("  voice_logo: " + pairs(vp));
 
+  const uiFromMap = sonic.ui
+    ? ["notification", "success", "error"].map((name) => ({ name, ...(sonic.ui[name] || {}) }))
+    : [];
+  const ui: any[] = Array.isArray(sonic.ui_sounds) ? sonic.ui_sounds : uiFromMap;
   L.push("  ui:");
-  const ui: any[] = sonic.ui_sounds || [];
-  for (const u of ["notification", "success", "error"]) {
-    const found = ui.find((x: any) => x.name === u) || {};
+  for (const name of ["notification", "success", "error"]) {
+    const found = ui.find((x: any) => x && x.name === name) || {};
     const up: Array<[string, string]> = [["state", stateOf(found)]];
-    if ("description" in found) up.push(["brief", jstr(found.description)]);
-    if ("asset_ref" in found) up.push(["asset", found.asset_ref ? jstr(found.asset_ref) : "null"]);
-    L.push(`    ${u}: ` + pairs(up));
+    const brief = briefOf(found);
+    if (brief !== undefined) up.push(["brief", jstr(String(brief))]);
+    if (assetOf(found) !== undefined) {
+      const a = assetOf(found);
+      up.push(["asset", a ? jstr(String(a)) : "null"]);
+    }
+    L.push(`    ${name}: ` + pairs(up));
   }
   L.push("```");
   return L;
@@ -113,12 +138,17 @@ function emitSoundYaml(sonic: any): string[] {
 
 function hasSonic(sonic: any): boolean {
   if (!sonic) return false;
-  const sl = sonic.sonic_logo || {};
+  const sl = sonic.sonic_logo || sonic.logo || {};
   const vl = sonic.voice_logo || {};
+  const slKeys = ["description", "brief", "asset_ref", "asset", "duration_s", "seconds"];
+  const vlKeys = ["script", "line", "voice_profile", "voice", "asset_ref", "asset"];
+  const uiList = sonic.ui_sounds;
+  const uiMap = sonic.ui;
   return (
-    "description" in sl || "asset_ref" in sl || "duration_s" in sl ||
-    "script" in vl || "voice_profile" in vl || "asset_ref" in vl ||
-    (Array.isArray(sonic.ui_sounds) && sonic.ui_sounds.length > 0)
+    slKeys.some((k) => k in sl) ||
+    vlKeys.some((k) => k in vl) ||
+    (Array.isArray(uiList) && uiList.length > 0) ||
+    (uiMap && Object.keys(uiMap).length > 0)
   );
 }
 
@@ -186,7 +216,10 @@ export function emitCardMd(card: any, changelog: string[]): string {
 
   // 3. Sound
   L.push("## Sound");
-  const sonic = voice.sonic || {};
+  // Canonical sound location is voice.sonic. A legacy top-level `sound`
+  // map (schema-supported, 0.1-era) is emitted from and normalized into
+  // voice.sonic on read.
+  const sonic = voice.sonic || card.sound || {};
   if (hasSonic(sonic)) {
     L.push.apply(L, emitSoundYaml(sonic));
   } else {
@@ -221,8 +254,14 @@ export function emitCardMd(card: any, changelog: string[]): string {
     ops.channels && ops.channels.length ? bl("**Channels:** " + joinList(ops.channels, ", ")) : null,
     ops.delivery_fence ? bl("**Delivery:** " + ops.delivery_fence) : null,
     ops.catering ? bl("**Catering:** " + ops.catering) : null,
+    ops.catering_lead_time ? bl("**Catering lead time:** " + ops.catering_lead_time) : null,
     ops.human_confirm && ops.human_confirm.length ? bl("**Human confirm:** " + joinList(ops.human_confirm, "; ")) : null,
+    ops.requires_human_confirm && ops.requires_human_confirm.length
+      ? bl("**Requires human confirm:** " + joinList(ops.requires_human_confirm, "; ")) : null,
     ops.systems && ops.systems.length ? bl("**Systems:** " + joinList(ops.systems, ", ")) : null,
+    ops.response_sla ? bl("**Response SLA:** " + ops.response_sla) : null,
+    ops.pipeline_stages && ops.pipeline_stages.length
+      ? bl("**Pipeline stages:** " + joinList(ops.pipeline_stages, ", ")) : null,
     ops.notes ? bl("**Notes:** " + ops.notes) : null,
   ]));
   if (!ops.hours && !(ops.channels || []).length) L.push(ownerPrompt("hours and channels live here."));
@@ -285,9 +324,12 @@ export function emitCardMd(card: any, changelog: string[]): string {
   }
   L.push("");
 
-  // 10. Changelog
+  // 10. Changelog. The parser returns entries separately from the card, so
+  // callers usually pass them in; fall back to the card's own array when
+  // they don't, instead of silently dropping a stored changelog.
+  const changelogEntries = changelog && changelog.length ? changelog : card.changelog || [];
   L.push("## Changelog");
-  for (const entry of changelog) L.push(bl(entry));
+  for (const entry of changelogEntries) L.push(bl(entry));
   L.push("");
 
   // 11. Appendix — not quotable
@@ -300,7 +342,10 @@ export function emitCardMd(card: any, changelog: string[]): string {
     (cust.personas || []).length || (cust.touchpoints || []).length ||
     (card.competitors || []).length || (card.insights || []).length ||
     (card.visual && Object.keys(card.visual).length) ||
-    (card.ports && Object.keys(card.ports).length);
+    (card.ports && Object.keys(card.ports).length) ||
+    (card.networks && Object.keys(card.networks).length) ||
+    (card.infrastructure && Object.keys(card.infrastructure).length) ||
+    (card.appendix && Object.keys(card.appendix).length);
   if (hasAppendix) {
     L.push("## Appendix");
     L.push("> Not quotable. For humans and planners only — never speak these in replies.", "");
@@ -372,13 +417,35 @@ export function emitCardMd(card: any, changelog: string[]): string {
       ]));
       L.push("");
     }
-    // Port bindings are operator knowledge (authorized tier), like the rest of
-    // the appendix: the machine anchor carries them, humans do not read them.
-    // They stay a top-level card key on parse, so the hash is unchanged.
+    // Operator-facing maps ride here as machine anchors under not-quotable
+    // headings: port bindings, reachability (networks) and deployment
+    // (infrastructure). Each stays a top-level card key on parse, so the hash
+    // is unchanged and Markdown round-trips without dropping them.
+    if (card.networks && Object.keys(card.networks).length) {
+      L.push("### Networks");
+      L.push("> How the outside world reaches the agent. Public key only; no private keys.");
+      L.push(machine("networks", card.networks));
+      L.push("");
+    }
+    if (card.infrastructure && Object.keys(card.infrastructure).length) {
+      L.push("### Infrastructure");
+      L.push("> Where the agent runs. Operator knowledge; no secrets.");
+      L.push(machine("infrastructure", card.infrastructure));
+      L.push("");
+    }
     if (card.ports && Object.keys(card.ports).length) {
       L.push("### Ports");
       L.push("> Which adapters serve which port. References only — never secrets.");
       L.push(machine("ports", card.ports));
+      L.push("");
+    }
+    // Free-form appendix data (schema `appendix`): anything the known
+    // subsections above do not cover travels as one machine anchor, so a
+    // card never loses appendix content on a Markdown round-trip.
+    if (card.appendix && Object.keys(card.appendix).length) {
+      L.push("### Data");
+      L.push("> Not quotable. Free-form appendix data, machine-read.");
+      L.push(machine("appendix", card.appendix));
       L.push("");
     }
   }
