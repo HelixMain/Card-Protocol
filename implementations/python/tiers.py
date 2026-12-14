@@ -90,7 +90,7 @@ def tier_views(card: dict) -> dict:
 
     authorized = {
         **public,
-        **_pick(card, ("policies", "handoff", "knowledge", "infrastructure")),
+        **_pick(card, ("policies", "handoff", "knowledge", "infrastructure", "ports")),
         "offerings": card.get("offerings") or [],
         "operations": card.get("operations") or {},
         "networks": {**_networks_by_visibility(card, False),

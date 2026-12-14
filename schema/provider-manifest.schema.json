@@ -1,0 +1,220 @@
+{
+ "$id": "https://github.com/cryptonomicsed-byte/card-protocol/schema/provider-manifest.schema.json",
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$comment": "provider-ports-0.2 section 4. A provider declares what it can do; the card only references the manifest by id, version and content hash. Provider-specific configuration lives in extensions, never in the card.",
+ "$defs": {
+  "capability": {
+   "additionalProperties": false,
+   "properties": {
+    "deterministic": {
+     "default": false,
+     "description": "Same input, same output (e.g. a hash or a fixed voice). Callers may cache on it.",
+     "type": "boolean"
+    },
+    "limits": {
+     "$ref": "#/$defs/limits"
+    },
+    "name": {
+     "description": "Port-scoped name. First segment MUST equal the manifest's port.",
+     "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$",
+     "type": "string"
+    },
+    "params_schema": {
+     "description": "URI or content hash of a JSON Schema for this capability's parameters.",
+     "type": "string"
+    },
+    "streaming": {
+     "default": false,
+     "type": "boolean"
+    },
+    "version": {
+     "default": "1",
+     "description": "Capability contract version, independent of the adapter release.",
+     "pattern": "^[0-9]+(\\.[0-9]+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "type": "object"
+  },
+  "credentialRefFormat": {
+   "additionalProperties": false,
+   "description": "What this adapter's credential references look like. Declares shape only, never a value.",
+   "properties": {
+    "rotation": {
+     "default": "optional",
+     "enum": [
+      "optional",
+      "required"
+     ]
+    },
+    "scheme": {
+     "const": "cred"
+    },
+    "scopes": {
+     "items": {
+      "enum": [
+       "org",
+       "agent",
+       "user"
+      ]
+     },
+     "type": "array"
+    },
+    "slots": {
+     "description": "Slots this adapter accepts; 'primary' is always implied.",
+     "items": {
+      "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "version": {
+     "const": 1
+    }
+   },
+   "required": [
+    "scheme"
+   ],
+   "type": "object"
+  },
+  "limits": {
+   "additionalProperties": false,
+   "properties": {
+    "max_concurrency": {
+     "minimum": 1,
+     "type": "integer"
+    },
+    "max_input_bytes": {
+     "minimum": 1,
+     "type": "integer"
+    },
+    "max_output_bytes": {
+     "minimum": 1,
+     "type": "integer"
+    },
+    "rate_limit_rpm": {
+     "minimum": 1,
+     "type": "integer"
+    },
+    "timeout_ms": {
+     "minimum": 1,
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "additionalProperties": false,
+ "description": "Universal provider manifest: identity, port, declared capabilities, auth interface kind, credential-reference format. No endpoint URLs, model names, prices or brand configuration: those are provider-specific and live in extensions.",
+ "properties": {
+  "auth": {
+   "additionalProperties": false,
+   "properties": {
+    "kind": {
+     "enum": [
+      "none",
+      "api_key",
+      "bearer_token",
+      "oauth2_client_credentials",
+      "oauth2_authorization_code",
+      "signed_request",
+      "mtls",
+      "device_pairing",
+      "session_cookie"
+     ],
+     "type": "string"
+    },
+    "test_capability": {
+     "description": "Cheapest capability that proves the credential works (a health check).",
+     "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "type": "object"
+  },
+  "capabilities": {
+   "items": {
+    "$ref": "#/$defs/capability"
+   },
+   "minItems": 1,
+   "type": "array"
+  },
+  "credential_ref_format": {
+   "$ref": "#/$defs/credentialRefFormat"
+  },
+  "display_name": {
+   "maxLength": 80,
+   "type": "string"
+  },
+  "extensions": {
+   "additionalProperties": true,
+   "description": "Provider-specific configuration, namespaced by vendor (keys MUST start with 'x-'). This bag is why the core needs no provider fields.",
+   "propertyNames": {
+    "pattern": "^x-[a-z0-9]+(-[a-z0-9]+)*$"
+   },
+   "type": "object"
+  },
+  "format": {
+   "const": "provider-manifest/0.2"
+  },
+  "id": {
+   "pattern": "^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$",
+   "type": "string"
+  },
+  "limits": {
+   "$ref": "#/$defs/limits"
+  },
+  "port": {
+   "description": "The port this adapter serves. Extension ports use the x- prefix.",
+   "pattern": "^(telephony|mesh|realtime_media|avatar_dna|avatar_render|speech|model|memory|identity|x-[a-z0-9]+(-[a-z0-9]+)*)$",
+   "type": "string"
+  },
+  "unsupported": {
+   "description": "Capabilities this adapter explicitly does not implement. Declared, never silently dropped.",
+   "items": {
+    "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$",
+    "type": "string"
+   },
+   "type": "array"
+  },
+  "version": {
+   "description": "Adapter release, semantic version.",
+   "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$",
+   "type": "string"
+  }
+ },
+ "if": {
+  "properties": {
+   "auth": {
+    "properties": {
+     "kind": {
+      "not": {
+       "const": "none"
+      }
+     }
+    }
+   }
+  }
+ },
+ "then": {
+  "required": [
+   "credential_ref_format"
+  ]
+ },
+ "required": [
+  "format",
+  "id",
+  "version",
+  "port",
+  "capabilities",
+  "auth"
+ ],
+ "title": "provider-manifest/0.2",
+ "type": "object"
+}

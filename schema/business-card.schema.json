@@ -35,6 +35,102 @@
     "state"
    ],
    "type": "object"
+  },
+  "capabilityName": {
+   "$comment": "provider-ports-0.2 section 5. A capability is port-scoped: its first segment MUST equal the manifest's port.",
+   "description": "Port-scoped capability name: '<port>.<verb>' or '<port>.<verb>.<noun>'.",
+   "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$",
+   "type": "string"
+  },
+  "credentialRef": {
+   "$comment": "provider-ports-0.2 section 7. Reference only: scope, provider id, slot, optional kid/rot. Never a secret. A value that does not match is rejected, not repaired.",
+   "description": "Vault credential reference: cred://<scope>/<provider-id>/<slot>[?kid=n|rot=YYYY-MM-DD]. Carries no secret material.",
+   "maxLength": 256,
+   "pattern": "^cred://(org|agent|user)_[A-Za-z0-9][A-Za-z0-9_-]{2,63}/[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]/[a-z][a-z0-9_-]{1,31}(\\?(kid=[0-9]{1,9}(&rot=[0-9]{4}-[0-9]{2}-[0-9]{2})?|rot=[0-9]{4}-[0-9]{2}-[0-9]{2}(&kid=[0-9]{1,9})?))?$",
+   "type": "string"
+  },
+  "providerId": {
+   "$comment": "provider-ports-0.2 section 4. Stable adapter identity; not a brand field in the card core.",
+   "pattern": "^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$",
+   "type": "string"
+  },
+  "providerEntry": {
+   "$comment": "provider-ports-0.2 section 3. A reference to one adapter serving a port. No provider-specific configuration here.",
+   "additionalProperties": false,
+   "properties": {
+    "capability_subset": {
+     "description": "Capabilities this binding actually enables (subset of the manifest's).",
+     "items": {
+      "$ref": "#/$defs/capabilityName"
+     },
+     "type": "array"
+    },
+    "credential_ref": {
+     "$ref": "#/$defs/credentialRef"
+    },
+    "enabled": {
+     "default": true,
+     "type": "boolean"
+    },
+    "fallback": {
+     "default": true,
+     "description": "May be tried when a higher-priority provider fails with a retryable error.",
+     "type": "boolean"
+    },
+    "id": {
+     "$ref": "#/$defs/providerId"
+    },
+    "manifest_hash": {
+     "description": "Content hash of the adapter's provider-manifest/0.2 document, so the binding is pinned to a declared capability set.",
+     "pattern": "^[0-9a-f]{64}$",
+     "type": "string"
+    },
+    "priority": {
+     "default": 1,
+     "maximum": 99,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "version": {
+     "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "version",
+    "credential_ref"
+   ],
+   "type": "object"
+  },
+  "portBinding": {
+   "$comment": "provider-ports-0.2 section 3. One port, one ordered provider list. Authorized tier: operator knowledge, never public.",
+   "additionalProperties": false,
+   "properties": {
+    "capabilities": {
+     "description": "Capabilities the business requires from this port.",
+     "items": {
+      "$ref": "#/$defs/capabilityName"
+     },
+     "type": "array"
+    },
+    "providers": {
+     "items": {
+      "$ref": "#/$defs/providerEntry"
+     },
+     "minItems": 1,
+     "type": "array"
+    },
+    "required": {
+     "default": true,
+     "description": "False when the port is optional for this business.",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "providers"
+   ],
+   "type": "object"
   }
  },
  "$id": "https://github.com/cryptonomicsed-byte/card-protocol/schema/business-card.schema.json",
@@ -441,6 +537,17 @@
     "authorized",
     "owner"
    ],
+   "type": "object"
+  },
+  "ports": {
+   "$comment": "provider-ports-0.2 section 3. Restored-with-the-provider-surface: cards carry adapter REFERENCES, never secrets and never provider-specific configuration. Authorized tier, like infrastructure; not part of acting_hash, so adding a fallback adapter does not force a quotable-surface reload.",
+   "additionalProperties": {
+    "$ref": "#/$defs/portBinding"
+   },
+   "description": "Which provider adapters serve each port (model, speech, telephony, ...). References only: provider id, version, capability subset, credential reference. Operator knowledge, authorized tier.",
+   "propertyNames": {
+    "pattern": "^(telephony|mesh|realtime_media|avatar_dna|avatar_render|speech|model|memory|identity|x-[a-z0-9]+(-[a-z0-9]+)*)$"
+   },
    "type": "object"
   },
   "format": {

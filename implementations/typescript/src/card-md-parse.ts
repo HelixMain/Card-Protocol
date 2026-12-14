@@ -68,10 +68,15 @@ function bullets(lines: string[]): string[] {
  * emitter. When present they are authoritative for that entry (exact
  * round-trip of arbitrary keys); hand-written cards without anchors fall
  * back to parsing the human bullets.
+ *
+ * A trailing `@<n>` is tolerated on the tag: 0.1-era compilers wrote
+ * `machine:offering@1`, 0.2 writes the plain tag. The suffix carried no
+ * meaning (annex R2), so accepting it is reader tolerance, not a second
+ * grammar.
  */
 function machineAnchors(lines: string[], tag: string): any[] {
   const out: any[] = [];
-  const re = new RegExp(`^<!-- machine:${tag} (\\{.*\\}) -->$`);
+  const re = new RegExp(`^<!-- machine:${tag}(?:@[0-9]+)? (\\{.*\\}) -->$`);
   for (const l of lines) {
     const m = l.match(re);
     if (m) { try { out.push(JSON.parse(m[1])); } catch { /* ignore */ } }
@@ -261,6 +266,14 @@ export function parseCardMd(md: string): ParsedCardMd {
     // tagline blockquote under the H1
     const qm = rest.match(/^# .+\n\n> (.+)\n/m);
     if (qm && !id.tagline) id.tagline = qm[1];
+    // 0.1-era `machine:identity_value` anchors fill identities that a card
+    // carries only in machine form. Bullets win: a stale anchor must never
+    // overwrite an edited bullet. 0.2 cards emit no identity anchors.
+    for (const a of machineAnchors(sec["Identity"] || [], "identity_value")) {
+      if (!a || typeof a.key !== "string" || typeof a.text !== "string") continue;
+      if (id[a.key] !== undefined) continue;
+      id[a.key] = a.key === "values" ? listVal(a.text, ";") : a.text;
+    }
     if (Object.keys(id).length) card.identity = id;
   }
 
@@ -272,7 +285,10 @@ export function parseCardMd(md: string): ParsedCardMd {
       const p = kv(b, "Personality"); if (p !== null) v.personality = p;
       const d = kv(b, "Description"); if (d !== null) v.description = d;
       const s = kv(b, "Samples"); if (s !== null) v.sample_phrases = quotedSegments(s);
-      const dt = kv(b, "Don't"); if (dt !== null) v.donts = listVal(dt, ";");
+      const dt = kv(b, "Don't");
+      // 0.1-era cards repeat the bullet once per guideline; the 0.2 emitter
+      // writes one joined bullet. Accumulate so legacy cards read losslessly.
+      if (dt !== null) v.donts = [...(v.donts ?? []), ...listVal(dt, ";")];
       const u = kv(b, "Use"); if (u !== null) v.lexicon_use = listVal(u, ",");
       const n = kv(b, "Never"); if (n !== null) v.lexicon_never = listVal(n, ",");
     }
@@ -295,7 +311,10 @@ export function parseCardMd(md: string): ParsedCardMd {
     const o: any = {};
     for (const b of bullets(sec["Operations"] || [])) {
       const h = kv(b, "Hours"); if (h !== null) o.hours = h;
-      const c = kv(b, "Channels"); if (c !== null) o.channels = listVal(c, ",");
+      // `Channels` is the 0.2 display label; some 0.1-era compilers wrote
+      // the singular `Channel`. Accept both so legacy cards read losslessly.
+      const c = kv(b, "Channels") ?? kv(b, "Channel");
+      if (c !== null) o.channels = listVal(c, ",");
       const dv = kv(b, "Delivery"); if (dv !== null) o.delivery_fence = dv;
       const ct = kv(b, "Catering"); if (ct !== null) o.catering = ct;
       const hc = kv(b, "Human confirm"); if (hc !== null) o.human_confirm = listVal(hc, ";");
@@ -324,6 +343,7 @@ export function parseCardMd(md: string): ParsedCardMd {
   {
     const h: any = {};
     for (const b of bullets(sec["Handoff"] || [])) {
+      const wh = kv(b, "When"); if (wh !== null) h.when = wh;
       const oh = kv(b, "Open hours"); if (oh !== null) h.open_hours = oh;
       const ch = kv(b, "Channel"); if (ch !== null) h.channel = ch;
       const ah = kv(b, "After hours"); if (ah !== null) h.after_hours = ah;
@@ -470,6 +490,11 @@ export function parseCardMd(md: string): ParsedCardMd {
       }
       if (Object.keys(vi).length) card.visual = vi;
     }
+    // Port bindings ride in the appendix as one machine anchor, and land back
+    // as a top-level card key (their canonical position).
+    const portAnchors = machineAnchors(sec["Appendix"] || [], "ports");
+    if (portAnchors.length && portAnchors[0] && typeof portAnchors[0] === "object")
+      card.ports = portAnchors[0];
   }
 
   return { card, changelog, frontmatter: fm };

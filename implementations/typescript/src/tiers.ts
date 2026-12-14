@@ -113,7 +113,7 @@ export function tierViews(card: any): TierViews {
   // agent and therefore an authorized reader.
   const authView: any = {
     ...pubView,
-    ...pick(card, ["policies", "handoff", "knowledge", "infrastructure"]),
+    ...pick(card, ["policies", "handoff", "knowledge", "infrastructure", "ports"]),
     offerings: card.offerings ?? [],
     operations: card.operations ?? {},
     networks: { ...publicNetworks(card), ...authorizedNetworks(card) },

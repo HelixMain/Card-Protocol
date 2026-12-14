@@ -1,0 +1,58 @@
+{
+ "$id": "https://github.com/cryptonomicsed-byte/card-protocol/schema/provider-error.schema.json",
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$comment": "provider-ports-0.2 section 8. Every port call that fails is reported in this envelope. Six normalized codes only: callers branch on the code and retryable, never on a vendor's error string.",
+ "additionalProperties": false,
+ "description": "Normalized provider error. message is for humans and MUST NOT contain secrets, endpoints or raw upstream bodies.",
+ "properties": {
+  "capability": {
+   "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$",
+   "type": "string"
+  },
+  "code": {
+   "description": "PORT_AUTH_FAILED | PORT_RATE_LIMITED | PORT_TIMEOUT | PORT_UNSUPPORTED_CAPABILITY | PORT_INVALID_INPUT | PORT_PROVIDER_ERROR",
+   "enum": [
+    "PORT_AUTH_FAILED",
+    "PORT_RATE_LIMITED",
+    "PORT_TIMEOUT",
+    "PORT_UNSUPPORTED_CAPABILITY",
+    "PORT_INVALID_INPUT",
+    "PORT_PROVIDER_ERROR"
+   ]
+  },
+  "message": {
+   "maxLength": 500,
+   "type": "string"
+  },
+  "port": {
+   "pattern": "^(telephony|mesh|realtime_media|avatar_dna|avatar_render|speech|model|memory|identity|x-[a-z0-9]+(-[a-z0-9]+)*)$",
+   "type": "string"
+  },
+  "provider_id": {
+   "pattern": "^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$",
+   "type": "string"
+  },
+  "request_id": {
+   "type": "string"
+  },
+  "retry_after_ms": {
+   "minimum": 0,
+   "type": "integer"
+  },
+  "retryable": {
+   "type": "boolean"
+  },
+  "upstream_status": {
+   "minimum": 100,
+   "maximum": 599,
+   "type": "integer"
+  }
+ },
+ "required": [
+  "code",
+  "port",
+  "retryable"
+ ],
+ "title": "provider-error/0.2",
+ "type": "object"
+}

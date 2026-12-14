@@ -74,6 +74,10 @@ override the default. Everything not listed follows its section default.
   `operations.catering_lead_time` → **public**
 - `operations.requires_human_confirm`, `operations.systems`,
   `operations.capability_grants` → **authorized**
+- `ports` → **authorized** (operator knowledge: which adapters serve which
+  capability port). Never public: a provider binding leaks the business's
+  infrastructure choices, and it is not quotable. Not in `acting_hash` — a
+  fallback swap must not force a quotable-surface reload.
 - `knowledge[]` entries with `kind: "faq"` → quotable in public *through
   compiler subsets*; the pointers themselves stay **authorized**
 - `offerings[].price` → **public** when present; `null` stays `null`
@@ -354,8 +358,9 @@ Rules:
 ## 14. Annex status
 
 Tier table (§2–§6), envelope format (§7), Nostr default profile (§8),
-key rotation (§9), Sui settlement profile (§10), networks (§12), and
-infrastructure (§13) are drafted. 0.1 errata resolutions follow (§15).
+key rotation (§9), Sui settlement profile (§10), networks (§12),
+infrastructure (§13), and the provider port surface
+(`spec/provider-ports-0.2.md`) are drafted. 0.1 errata resolutions follow (§15).
 
 ## 15. business-card/0.1 errata — resolved in 0.2
 

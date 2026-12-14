@@ -1,0 +1,597 @@
+{
+ "note": "provider-ports-0.2 conformance cases. The TypeScript suite (implementations/typescript/src/tests/provider-ports.test.ts) and the Python mirror (conformance/check_provider_parity.py) run the SAME file, so every case is an exit proof across implementations. Add cases here, never inline in one language.",
+ "credential_refs": {
+  "valid": [
+   {
+    "note": "minimal reference",
+    "value": "cred://org_demo0001/tts_acme/primary"
+   },
+   {
+    "note": "key id only",
+    "value": "cred://agent_desk_1/tts_acme/primary?kid=2"
+   },
+   {
+    "note": "rotation hint only",
+    "value": "cred://user_owner_1/model_openrouter/primary?rot=2026-12-31"
+   },
+   {
+    "note": "both params, allowed in either order",
+    "value": "cred://org_demo0001/model_openrouter/primary?rot=2026-12-31&kid=1"
+   },
+   {
+    "note": "custom slot, lowercase",
+    "value": "cred://org_demo0001/telephony_twilio/webhook"
+   }
+  ],
+  "invalid": [
+   {
+    "reason": "a literal secret, not a reference",
+    "value": "sk-proj-abcdefghijklmnop1234"
+   },
+   {
+    "reason": "secret material in the slot segment",
+    "value": "cred://org_demo0001/tts_acme/sk_live_abcdef123456"
+   },
+   {
+    "reason": "unknown query parameter could smuggle a token",
+    "value": "cred://org_demo0001/tts_acme/primary?token=abc"
+   },
+   {
+    "reason": "scope must be lowercase org|agent|user",
+    "value": "cred://ORG_demo0001/tts_acme/primary"
+   },
+   {
+    "reason": "missing slot",
+    "value": "cred://org_demo0001/tts_acme"
+   },
+   {
+    "reason": "wrong scheme",
+    "value": "https://org_demo0001/tts_acme/primary"
+   },
+   {
+    "reason": "tenant id too short",
+    "value": "cred://org_a/tts_acme/primary"
+   },
+   {
+    "reason": "rotation must be an ISO date",
+    "value": "cred://org_demo0001/tts_acme/primary?rot=31-12-2026"
+   },
+   {
+    "reason": "slot is lowercase by grammar",
+    "value": "cred://org_demo0001/tts_acme/Primary"
+   },
+   {
+    "reason": "duplicate parameter",
+    "value": "cred://org_demo0001/tts_acme/primary?kid=1&kid=2"
+   },
+   {
+    "reason": "bearer token pasted as a reference",
+    "value": "cred://org_demo0001/tts_acme/Bearer abcdef123456"
+   }
+  ]
+ },
+ "errors": [
+  {
+   "expect": {
+    "code": "PORT_AUTH_FAILED",
+    "retryable": false
+   },
+   "input": {
+    "http_status": 401
+   },
+   "name": "401 is auth failed"
+  },
+  {
+   "expect": {
+    "code": "PORT_AUTH_FAILED",
+    "retryable": false
+   },
+   "input": {
+    "http_status": 403
+   },
+   "name": "403 is auth failed"
+  },
+  {
+   "expect": {
+    "code": "PORT_AUTH_FAILED",
+    "retryable": false
+   },
+   "input": {
+    "kind": "authentication"
+   },
+   "name": "adapter classification auth"
+  },
+  {
+   "expect": {
+    "code": "PORT_RATE_LIMITED",
+    "retry_after_ms": 5000,
+    "retryable": true
+   },
+   "input": {
+    "http_status": 429,
+    "retry_after_ms": 5000
+   },
+   "name": "429 is rate limited and carries retry_after"
+  },
+  {
+   "expect": {
+    "code": "PORT_RATE_LIMITED",
+    "retryable": true
+   },
+   "input": {
+    "http_status": 429
+   },
+   "name": "429 without a retry hint still normalizes"
+  },
+  {
+   "expect": {
+    "code": "PORT_TIMEOUT",
+    "retryable": true
+   },
+   "input": {
+    "http_status": 504
+   },
+   "name": "504 is timeout"
+  },
+  {
+   "expect": {
+    "code": "PORT_TIMEOUT",
+    "retryable": true
+   },
+   "input": {
+    "kind": "deadline_exceeded"
+   },
+   "name": "adapter classification timeout"
+  },
+  {
+   "expect": {
+    "code": "PORT_UNSUPPORTED_CAPABILITY",
+    "retryable": false
+   },
+   "input": {
+    "http_status": 501
+   },
+   "name": "501 is unsupported capability"
+  },
+  {
+   "expect": {
+    "code": "PORT_UNSUPPORTED_CAPABILITY",
+    "retryable": false
+   },
+   "input": {
+    "kind": "not_implemented"
+   },
+   "name": "adapter classification unsupported"
+  },
+  {
+   "expect": {
+    "code": "PORT_UNSUPPORTED_CAPABILITY",
+    "retryable": false
+   },
+   "input": {
+    "http_status": 404
+   },
+   "name": "404 on a port route is an unsupported capability, not a provider crash"
+  },
+  {
+   "expect": {
+    "code": "PORT_INVALID_INPUT",
+    "retryable": false
+   },
+   "input": {
+    "http_status": 400
+   },
+   "name": "400 is invalid input"
+  },
+  {
+   "expect": {
+    "code": "PORT_INVALID_INPUT",
+    "retryable": false
+   },
+   "input": {
+    "http_status": 422
+   },
+   "name": "422 is invalid input"
+  },
+  {
+   "expect": {
+    "code": "PORT_PROVIDER_ERROR",
+    "retryable": true
+   },
+   "input": {
+    "http_status": 500
+   },
+   "name": "500 is provider error"
+  },
+  {
+   "expect": {
+    "code": "PORT_PROVIDER_ERROR",
+    "retryable": true
+   },
+   "input": {
+    "http_status": 503
+   },
+   "name": "503 is provider error"
+  },
+  {
+   "expect": {
+    "code": "PORT_PROVIDER_ERROR",
+    "retryable": true
+   },
+   "input": {},
+   "name": "unknown failure defaults to provider error"
+  },
+  {
+   "expect": {
+    "code": "PORT_RATE_LIMITED",
+    "retryable": true
+   },
+   "input": {
+    "http_status": 500,
+    "kind": "rate_limit"
+   },
+   "name": "adapter classification wins over status"
+  }
+ ],
+ "manifests": {
+  "invalid": [
+   {
+    "manifest": {
+     "auth": {
+      "kind": "api_key"
+     },
+     "capabilities": [
+      {
+       "name": "speech.synthesize"
+      }
+     ],
+     "credential_ref_format": {
+      "scheme": "cred"
+     },
+     "format": "provider-manifest/0.1",
+     "id": "tts_acme",
+     "port": "speech",
+     "version": "1.4.0"
+    },
+    "name": "wrong manifest format",
+    "reason": "format must be provider-manifest/0.2"
+   },
+   {
+    "manifest": {
+     "auth": {
+      "kind": "api_key"
+     },
+     "capabilities": [
+      {
+       "name": "model.generate"
+      }
+     ],
+     "credential_ref_format": {
+      "scheme": "cred"
+     },
+     "format": "provider-manifest/0.2",
+     "id": "tts_acme",
+     "port": "speech",
+     "version": "1.4.0"
+    },
+    "name": "capability from another port",
+    "reason": "capability first segment must equal the manifest port",
+    "schema_visible": false
+   },
+   {
+    "manifest": {
+     "auth": {
+      "kind": "api_key"
+     },
+     "capabilities": [
+      {
+       "name": "speech.synthesize"
+      }
+     ],
+     "credential_ref_format": {
+      "scheme": "cred"
+     },
+     "format": "provider-manifest/0.2",
+     "id": "tts_acme",
+     "port": "speech",
+     "unsupported": [
+      "speech.synthesize"
+     ],
+     "version": "1.4.0"
+    },
+    "name": "capability declared and unsupported",
+    "reason": "a capability cannot be both supported and unsupported",
+    "schema_visible": false
+   },
+   {
+    "manifest": {
+     "auth": {
+      "kind": "api_key_v2"
+     },
+     "capabilities": [
+      {
+       "name": "speech.synthesize"
+      }
+     ],
+     "credential_ref_format": {
+      "scheme": "cred"
+     },
+     "format": "provider-manifest/0.2",
+     "id": "tts_acme",
+     "port": "speech",
+     "version": "1.4.0"
+    },
+    "name": "unknown auth interface kind",
+    "reason": "auth.kind must be one of the nine declared interface kinds"
+   },
+   {
+    "manifest": {
+     "auth": {
+      "kind": "api_key"
+     },
+     "capabilities": [
+      {
+       "name": "speech.synthesize"
+      }
+     ],
+     "credential_ref_format": {
+      "scheme": "cred"
+     },
+     "format": "provider-manifest/0.2",
+     "id": "TTS_Acme",
+     "port": "speech",
+     "version": "1.4.0"
+    },
+    "name": "uppercase provider id",
+    "reason": "provider ids are lowercase, stable and vendor-declared"
+   },
+   {
+    "manifest": {
+     "auth": {
+      "kind": "api_key"
+     },
+     "capabilities": [],
+     "credential_ref_format": {
+      "scheme": "cred"
+     },
+     "format": "provider-manifest/0.2",
+     "id": "tts_acme",
+     "port": "speech",
+     "version": "1.4.0"
+    },
+    "name": "no declared capabilities",
+    "reason": "a provider that declares nothing cannot be selected"
+   },
+   {
+    "manifest": {
+     "auth": {
+      "kind": "api_key"
+     },
+     "capabilities": [
+      {
+       "name": "speech.synthesize"
+      }
+     ],
+     "credential_ref_format": {
+      "scheme": "cred"
+     },
+     "extensions": {
+      "region": "eu"
+     },
+     "format": "provider-manifest/0.2",
+     "id": "tts_acme",
+     "port": "speech",
+     "version": "1.4.0"
+    },
+    "name": "unnamespaced extension",
+    "reason": "provider-specific keys live under extensions and must start with x-"
+   },
+   {
+    "manifest": {
+     "auth": {
+      "kind": "api_key"
+     },
+     "capabilities": [
+      {
+       "name": "speech.synthesize"
+      }
+     ],
+     "format": "provider-manifest/0.2",
+     "id": "tts_acme",
+     "port": "speech",
+     "version": "1.4.0"
+    },
+    "name": "missing credential reference format",
+    "reason": "an authenticated provider must declare its credential reference format"
+   },
+   {
+    "manifest": {
+     "auth": {
+      "kind": "api_key"
+     },
+     "capabilities": [
+      {
+       "name": "speech.synthesize"
+      }
+     ],
+     "credential_ref_format": {
+      "scheme": "cred"
+     },
+     "format": "provider-manifest/0.2",
+     "id": "tts_acme",
+     "port": "speech",
+     "version": "1.4"
+    },
+    "name": "non-semver version",
+    "reason": "adapter releases are semantic versions"
+   }
+  ],
+  "valid": [
+   {
+    "auth": {
+     "kind": "api_key",
+     "test_capability": "speech.list_voices"
+    },
+    "capabilities": [
+     {
+      "name": "speech.list_voices"
+     },
+     {
+      "name": "speech.synthesize",
+      "streaming": true
+     }
+    ],
+    "credential_ref_format": {
+     "rotation": "optional",
+     "scheme": "cred",
+     "slots": [
+      "primary"
+     ],
+     "version": 1
+    },
+    "display_name": "Acme TTS",
+    "format": "provider-manifest/0.2",
+    "id": "tts_acme",
+    "port": "speech",
+    "version": "1.4.0"
+   },
+   {
+    "auth": {
+     "kind": "oauth2_client_credentials"
+    },
+    "capabilities": [
+     {
+      "limits": {
+       "timeout_ms": 90000
+      },
+      "name": "avatar_render.render",
+      "streaming": false
+     },
+     {
+      "name": "avatar_render.animate"
+     }
+    ],
+    "credential_ref_format": {
+     "rotation": "required",
+     "scheme": "cred",
+     "scopes": [
+      "org"
+     ],
+     "version": 1
+    },
+    "extensions": {
+     "x-pixelforge": {
+      "region": "eu"
+     }
+    },
+    "format": "provider-manifest/0.2",
+    "id": "render_pixelforge",
+    "limits": {
+     "max_concurrency": 4
+    },
+    "port": "avatar_render",
+    "unsupported": [
+     "avatar_render.stream"
+    ],
+    "version": "2.0.1"
+   }
+  ]
+ },
+ "ports": {
+  "invalid": [
+   {
+    "name": "provider secret inline",
+    "ports": {
+     "speech": {
+      "providers": [
+       {
+        "api_key": "sk_live_abcdef123456",
+        "credential_ref": "cred://org_demo0001/tts_acme/primary",
+        "id": "tts_acme",
+        "version": "1.4.0"
+       }
+      ]
+     }
+    },
+    "reason": "the card carries references, never secrets or provider configuration"
+   },
+   {
+    "name": "literal key as reference",
+    "ports": {
+     "speech": {
+      "providers": [
+       {
+        "credential_ref": "sk-proj-abcdefghijklmnop1234",
+        "id": "tts_acme",
+        "version": "1.4.0"
+       }
+      ]
+     }
+    },
+    "reason": "credential_ref must be a cred:// reference"
+   },
+   {
+    "name": "unknown port name",
+    "ports": {
+     "llm": {
+      "providers": [
+       {
+        "credential_ref": "cred://org_demo0001/model_openrouter/primary",
+        "id": "model_openrouter",
+        "version": "1.0.0"
+       }
+      ]
+     }
+    },
+    "reason": "ports are a closed list plus x- extension ports"
+   },
+   {
+    "name": "empty provider list",
+    "ports": {
+     "speech": {
+      "providers": []
+     }
+    },
+    "reason": "a bound port needs at least one provider"
+   }
+  ],
+  "valid": [
+   {
+    "model": {
+     "capabilities": [
+      "model.generate",
+      "model.embed"
+     ],
+     "providers": [
+      {
+       "credential_ref": "cred://org_demo0001/model_openrouter/primary?rot=2026-12-31",
+       "id": "model_openrouter",
+       "priority": 1,
+       "version": "3.2.0"
+      },
+      {
+       "credential_ref": "cred://org_demo0001/model_local/primary",
+       "id": "model_local",
+       "priority": 2,
+       "version": "0.9.4"
+      }
+     ],
+     "required": true
+    },
+    "speech": {
+     "providers": [
+      {
+       "capability_subset": [
+        "speech.synthesize"
+       ],
+       "credential_ref": "cred://org_demo0001/tts_acme/primary",
+       "id": "tts_acme",
+       "manifest_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "version": "1.4.0"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

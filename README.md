@@ -10,11 +10,19 @@ This repo holds the **protocol**, not any company's implementation of it. Compan
 
 | Path | What |
 |---|---|
-| `spec/business-card-spec.md` | The standard: frontmatter, Acting layer, Sound, canonicalization, mutation, conformance |
+| `spec/business-card-spec.md` | The standard: frontmatter, Acting layer, Sound, canonicalization, versioning, mutation, conformance |
+| `spec/tier-annex-0.2.md` | Public / authorized / owner tiers, envelope, networks, infrastructure |
+| `spec/provider-ports-0.2.md` | Provider ports: manifest, capabilities, auth kinds, credential references, error taxonomy |
+| `spec/migration-0.2-draft-to-versioned.md` | Migrating a 0.1 draft compiler output to 0.2 |
 | `schema/business-card.schema.json` | JSON Schema for the card JSON (validators, codegen) |
-| `implementations/typescript/` | Canonicalization, SHA-256 hash chain, CARD.md emitter / parser / verifier, test suite (`@card-protocol/core`) |
-| `implementations/python/` | Canonical JSON (byte-identical with the TypeScript implementation) |
-| `conformance/fixtures/` | Minimal valid card fixture for cross-implementation checks |
+| `schema/provider-manifest.schema.json` | What an adapter declares; keeps provider fields out of the card |
+| `schema/credential-ref.schema.json` | Reference-only credential token (`cred://…`) |
+| `schema/provider-error.schema.json` | Six-code normalized error envelope |
+| `implementations/typescript/` | Canonicalization, hash chain, CARD.md emitter / parser / verifier, tier views, provider ports, tests (`@card-protocol/core`) |
+| `implementations/python/` | Canonical JSON, tier views and provider ports (byte-identical with TypeScript) |
+| `conformance/fixtures/` | Minimal and tiered card fixtures for cross-implementation checks |
+| `conformance/vectors/` | 17 golden canonical JSON + SHA-256 vectors |
+| `conformance/providers/` | Provider surface cases, shared by both implementations |
 
 ## The rules, briefly
 
@@ -25,10 +33,19 @@ This repo holds the **protocol**, not any company's implementation of it. Compan
 - Draft cards are untrusted. Null price stays null — refuse and hand off, never invent.
 - Mutations mint a new version and preserve the hash chain. Inferred data never overwrites owner-confirmed data.
 - Sound assets are content hashes with honest states (`staged` → `ready` → `retired`). A voice agent may play `ready` only.
+- `ports` binds capability ports to provider adapters by reference: provider id, version, capability subset, `cred://` credential reference. No provider-specific fields, no secrets, and not part of `acting_hash`.
+- `format` is the standard (`business-card/0.2`); `version` is this company's revision. Major bumps break, minor bumps only add optional fields, and an unchanged card keeps its canonical bytes.
 
 ## Conformance
 
 A file claiming `business-card/0.2` must carry real hashes, keep section order, record sound assets as content hashes with honest states, round-trip Markdown↔JSON losslessly under the canonicalization rules, and never place Appendix content where an agent could quote it as fact. Legacy `business-card/0.1` cards remain readable, but new cards are written as 0.2.
+
+```bash
+npm test --prefix implementations/typescript   # round-trip, hash, schema, tiers, provider ports
+python3 conformance/check_tier_parity.py        # TS vs Python tier bytes
+python3 conformance/check_provider_parity.py    # TS vs Python provider surface
+python3 conformance/vectors/generate_canonical.py --check
+```
 
 ## License
 

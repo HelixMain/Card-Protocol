@@ -63,6 +63,7 @@ The spec prose and the implementation JSON keys differ in a few places. 0.2 cano
 | Timestamp (round-trip stable) | `created_at` |
 | Version chain | `previous_version` (null on v1, integer after) |
 | Format (frontmatter only) | `format: business-card/0.2` — not restored into JSON |
+| Provider port bindings (operator, authorized tier) | `ports` — not part of `acting_hash` |
 
 `updated` in the frontmatter maps to `created_at` in the JSON card (the emitter writes `card.updated_at ?? card.created_at`; the parser restores it as `card.created_at`). This is the round-trip stable key.
 
@@ -116,6 +117,15 @@ Pointers to menus, PDFs, FAQs. Not the documents themselves.
 ### Provenance
 `field_provenance` — object keyed by field path (e.g. `"identity.name"`). Each value: `sources[]`, `confidence`, `extractor_agent`, `extracted_at`. Every acting-layer claim an agent might quote traces here. `field_provenance` is **not** part of `acting_hash` — it is metadata about claims, not quotable claims themselves.
 
+### Ports
+`ports` records which provider adapters serve each capability port: `model`, `speech`, `telephony`, `realtime_media`, `mesh`, `avatar_dna`, `avatar_render`, `memory`, `identity`, plus `x-<vendor>` extensions. Each binding names an adapter `id`, its `version`, an optional `manifest_hash`, a `capability_subset`, a `credential_ref` and a fallback policy.
+
+- **References only.** No endpoints, model names or prices. Provider-specific configuration lives in that adapter's `provider-manifest/0.2` under `extensions.x-<vendor>`.
+- **No secrets.** A `credential_ref` is a vault pointer (`cred://…`), never a value. A card carrying a literal key is invalid.
+- **Authorized tier, not acting.** A new fallback adapter changes operator knowledge, not what an agent may quote, so it changes `hash` but not `acting_hash`.
+- **In CARD.md** the bindings travel in the Appendix as one `<!-- machine:ports {...} -->` anchor: machine data under a not-quotable heading, restored to the top-level `ports` key on parse.
+- **Full rules:** `spec/provider-ports-0.2.md`. Schemas: `schema/provider-manifest.schema.json`, `schema/credential-ref.schema.json`, `schema/provider-error.schema.json`.
+
 ## Canonicalization (hash identity)
 
 The hash chain is only as real as its canonicalization. Every implementation must produce byte-identical canonical JSON:
@@ -150,6 +160,28 @@ Rules:
 - A contradiction opens a question for the owner. It does not silently win.
 - Changelog gets one line: version, time, what changed, who (owner or extractor).
 
+## Versioning and compatibility
+
+Two different numbers, never interchangeable:
+
+| Number | Where | Means |
+|---|---|---|
+| `format: business-card/<major>.<minor>` | frontmatter only (R5) | the standard this document claims |
+| `version` | frontmatter and JSON | this company's revision; a positive integer that bumps on every mutation |
+
+Rules:
+
+- **MAJOR** is breaking: a removed or renamed key, a changed hash rule, or a change to the acting-layer key set. A reader that does not implement the major MUST fail closed and name the format. No best-effort parsing.
+- **MINOR** is additive only: a new optional key, a new enum value with a documented default, a new annex. A card valid under `major.minor` stays valid under `major.(minor+n)` with no edit, and the canonical bytes of an unchanged card do not change.
+- **Errata** are prose-only clarifications. No schema change, no hash change.
+- **A new optional field declares its tier and stays out of `acting_hash`** unless a major bump says otherwise. `ports` (provider surface) and `infrastructure` are the worked examples: authorized-tier metadata, hashed in `hash`, absent from `acting_hash`.
+- **Deprecation** lasts at least one minor. The schema may annotate a key as deprecated; the card never carries the annotation.
+- **Readers**: MUST read every earlier minor of a major they implement; MUST refuse a higher major; SHOULD warn-read a higher minor only when every field they need is known and they hash the whole JSON generically.
+- **Writers** emit the format they implement. Silent downgrade or upgrade is non-conformant.
+- **0.1 is legacy**: still readable, never written.
+
+Migration from the 0.1 draft to this versioned form: `spec/migration-0.2-draft-to-versioned.md`.
+
 ## What any agent may produce from a card
 
 | Agent | Reads | May do | May not |
@@ -183,4 +215,5 @@ A file claiming `format: business-card/0.2` must:
 - record sound assets as content hashes with honest states;
 - round-trip Markdown↔JSON without loss under the canonicalization rules;
 - validate against the JSON Schema at `schema/business-card.schema.json`;
+- if it binds provider ports, pass `conformance/providers/cases.json` in both implementations (`npm test`, `conformance/check_provider_parity.py`);
 - never place Appendix content (personas, inferred competitors, SWOT) where an agent could quote it as fact.

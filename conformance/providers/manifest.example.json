@@ -1,0 +1,35 @@
+{
+ "auth": {
+  "kind": "api_key",
+  "test_capability": "speech.list_voices"
+ },
+ "capabilities": [
+  {
+   "name": "speech.list_voices"
+  },
+  {
+   "limits": {
+    "timeout_ms": 30000
+   },
+   "name": "speech.synthesize",
+   "streaming": true
+  }
+ ],
+ "credential_ref_format": {
+  "rotation": "optional",
+  "scheme": "cred",
+  "scopes": [
+   "org",
+   "agent"
+  ],
+  "version": 1
+ },
+ "display_name": "Example TTS Adapter",
+ "format": "provider-manifest/0.2",
+ "id": "tts_example",
+ "port": "speech",
+ "unsupported": [
+  "speech.clone_voice"
+ ],
+ "version": "1.0.0"
+}

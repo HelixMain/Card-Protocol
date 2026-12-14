@@ -243,8 +243,9 @@ export function emitCardMd(card: any, changelog: string[]): string {
   // 7. Handoff
   L.push("## Handoff");
   const ho = card.handoff || {};
-  if (ho.open_hours || ho.channel || ho.after_hours || (ho.to_human || []).length || ho.contact) {
+  if (ho.when || ho.open_hours || ho.channel || ho.after_hours || (ho.to_human || []).length || ho.contact) {
     L.push.apply(L, present([
+      ho.when ? bl("**When:** " + ho.when) : null,
       ho.open_hours ? bl("**Open hours:** " + ho.open_hours) : null,
       ho.channel ? bl("**Channel:** " + ho.channel) : null,
       ho.after_hours ? bl("**After hours:** " + ho.after_hours) : null,
@@ -298,7 +299,8 @@ export function emitCardMd(card: any, changelog: string[]): string {
     strat.positioning || (strat.key_messaging || []).length || hasSwot ||
     (cust.personas || []).length || (cust.touchpoints || []).length ||
     (card.competitors || []).length || (card.insights || []).length ||
-    (card.visual && Object.keys(card.visual).length);
+    (card.visual && Object.keys(card.visual).length) ||
+    (card.ports && Object.keys(card.ports).length);
   if (hasAppendix) {
     L.push("## Appendix");
     L.push("> Not quotable. For humans and planners only — never speak these in replies.", "");
@@ -368,6 +370,15 @@ export function emitCardMd(card: any, changelog: string[]): string {
         vis.design_system ? bl("**Design system:** " + vis.design_system) : null,
         vis.image_style ? bl("**Image style:** " + vis.image_style) : null,
       ]));
+      L.push("");
+    }
+    // Port bindings are operator knowledge (authorized tier), like the rest of
+    // the appendix: the machine anchor carries them, humans do not read them.
+    // They stay a top-level card key on parse, so the hash is unchanged.
+    if (card.ports && Object.keys(card.ports).length) {
+      L.push("### Ports");
+      L.push("> Which adapters serve which port. References only — never secrets.");
+      L.push(machine("ports", card.ports));
       L.push("");
     }
   }

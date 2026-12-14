@@ -237,3 +237,95 @@ test("minimal valid card validates against schema", () => {
 test("canonical JSON escapes DEL (0x7f) exactly as Python's ensure_ascii does", () => {
   assert.equal(canonicalJson({ s: "a\u007fb\u0001" }), '{"s":"a\\u007fb\\u0001"}');
 });
+
+test("legacy 0.1 repeated Don't bullets accumulate instead of overwriting", () => {
+  const md = [
+    "---",
+    "format: business-card/0.1",
+    "id: dna_legacy",
+    "version: 1",
+    "hash: sha256:" + "a".repeat(64),
+    "acting_hash: sha256:" + "b".repeat(64),
+    "organization_id: org_demo0001",
+    "status: draft",
+    "updated: 2026-10-01T00:00:00Z",
+    "---",
+    "",
+    "# Legacy Diner",
+    "",
+    "## Voice",
+    "- **Tone:** warm",
+    "- **Don't:** Never upsell.",
+    "- **Don't:** Never rush.",
+    "- **Don't:** Never lie.",
+    "",
+  ].join("\n");
+  const p = parseCardMd(md);
+  assert.deepEqual(p.card.voice.donts, ["Never upsell.", "Never rush.", "Never lie."]);
+});
+
+test("round-trip: handoff when survives", () => {
+  const card = { ...CARD, handoff: { when: "after 10pm", channel: "phone" } };
+  const md = emitCardMd(card as any, CHANGELOG);
+  assert.match(md, /\*\*When:\*\* after 10pm/);
+  const p = parseCardMd(md);
+  assert.equal(p.card.handoff.when, "after 10pm");
+  assert.equal(p.card.handoff.channel, "phone");
+});
+
+test("legacy tolerance: singular Channel and @1 anchor suffixes", () => {
+  const md = [
+    "---",
+    "format: business-card/0.1",
+    "id: dna_legacy2",
+    "version: 1",
+    "hash: sha256:" + "a".repeat(64),
+    "acting_hash: sha256:" + "b".repeat(64),
+    "organization_id: org_demo0001",
+    "status: draft",
+    "updated: 2026-10-01T00:00:00Z",
+    "---",
+    "",
+    "# Legacy Pizza",
+    "",
+    "## Identity",
+    "- **Name:** Legacy Pizza",
+    "<!-- machine:identity_value@1 {\"key\":\"website\",\"text\":\"https://legacy.example\"} -->",
+    "",
+    "## Operations",
+    "- **Hours:** 11-10",
+    "- **Channel:** phone",
+    "<!-- machine:channel@1 {\"name\":\"phone\"} -->",
+    "",
+    "## Offer",
+    "- **Pie** · kind: food · orderable: yes · price: null · confidence: 0.5",
+    "<!-- machine:offering@1 {\"name\":\"Pie\",\"kind\":\"food\",\"price\":null,\"orderable\":true,\"confidence\":0.5} -->",
+    "",
+  ].join("\n");
+  const p = parseCardMd(md);
+  assert.deepEqual(p.card.operations.channels, ["phone"]);
+  assert.equal(p.card.identity.website, "https://legacy.example");
+  assert.equal(p.card.offerings[0].name, "Pie");
+  assert.equal(p.card.offerings[0].price, null);
+});
+
+test("round-trip: provider ports survive Markdown and stay out of acting_hash", () => {
+  const ports = {
+    model: {
+      capabilities: ["model.generate"],
+      providers: [
+        { id: "model_alpha", version: "3.2.0", credential_ref: "cred://org_demo0001/model_alpha/primary", priority: 1 },
+      ],
+      required: true,
+    },
+  };
+  const before = actingHash(CARD as any);
+  const md = emitCardMd({ ...CARD, ports } as any, CHANGELOG);
+  assert.match(md, /### Ports/);
+  assert.match(md, /machine:ports \{/);
+  assert.doesNotMatch(md, /sk-live/);
+  const p = parseCardMd(md);
+  assert.deepEqual(p.card.ports, ports);
+  assert.equal(actingHash(p.card), before, "ports must not move the quotable surface");
+  assert.equal(verifyCardMd(md).ok, true);
+});
