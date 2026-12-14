@@ -252,6 +252,84 @@ Rules:
    secret-shaped values. Public keys are fine: `public_key` is not a secret
    key, and a hex ed25519 key is not a secret shape.
 
+### 7.1 Rotation semantics
+
+`kid` and `rot` are metadata, never values. The vault holds the keys; the card
+holds a pointer.
+
+- **`kid` pins a key id inside the slot.** It is a non-negative integer
+  (`0`–`999999999` by grammar). Key ids are unique within a slot. A reference
+  without `kid` means "whatever kid is active now": it is
+  **rotation-transparent**, so a vault rotation changes no card byte.
+- **`rot` is an owner hint, not a selector and not proof.** It is the ISO date
+  by which the owner wants the vault to rotate. Resolution never picks a kid
+  from it, and a `rot` date in the past does not refuse a working credential:
+  an overdue rotation is a task for the vault, not a reason to break calls.
+- **The vault slot has one active kid, at most one kid in grace, and any number
+  of retired kids.** `grace_until` is an ISO date and the grace window is open
+  through the end of that date (inclusive), so the answer does not depend on a
+  clock timezone. From the next UTC day the old kid is retired.
+- **Resolution is pre-flight and named.** `resolveCredentialRotation(ref,
+  slot, now)` answers with the selected kid or one of five refusals. Each
+  refusal also carries a normalized provider code, so callers still branch on
+  the six-code taxonomy (§8). The taxonomy is not widened.
+
+| Refusal | When | `port_code` |
+|---|---|---|
+| `ROTATION_MALFORMED` | bad `kid`/`rot` marker, a literal key in either, bad `now`, or bad slot state | `PORT_INVALID_INPUT` |
+| `ROTATION_UNKNOWN_KID` | the pinned kid is not in the slot | `PORT_AUTH_FAILED` |
+| `ROTATION_RETIRED_KID` | the pinned kid is retired, or its grace window has ended | `PORT_AUTH_FAILED` |
+| `ROTATION_OVERLAP` | two active kids, two kids in grace, or a duplicate kid | `PORT_AUTH_FAILED` |
+| `ROTATION_NO_ACTIVE_KEY` | the slot has no active kid | `PORT_AUTH_FAILED` |
+
+A refusal never re-points to the new active kid. Quietly resolving a retired
+kid to its successor would hide a completed rotation from the operator.
+
+- **`credential_ref_format.rotation`** declares the binding rule:
+  `optional` (default) accepts kid-less references; `required` means the
+  binding MUST pin a kid (for vendors whose credential is a keyed pair, where
+  key id is part of the auth). `validateRotationBinding()` checks one card
+  binding against that declaration.
+- **Card edits vs vault work.** Editing `kid` in a card changes `ports`, so it
+  changes `hash` (owner-confirmed, re-emitted) but never `acting_hash`: `ports`
+  is authorized-tier and not quotable. Rotating the value inside the vault
+  changes neither.
+
+### 7.2 Adapter obligations
+
+1. **Never resolve a reference.** The vault resolves; the adapter receives a
+   resolved handle or value for one call. An adapter that parses `cred://`
+   itself has taken over the vault's job.
+2. **Never echo, log or put a reference in an error.** `PORT_*` messages carry
+   no secrets, endpoints or raw upstream bodies (§8). A reference is safer than
+   a value, but it still names a vault slot, so it stays out of logs too.
+3. **Reference-only stays reference-only.** Manifests and cards declare
+   `cred://` shapes. Neither `kid` nor `rot` may hold a literal key; the
+   validator refuses such a reference and the whole-document scan reports it.
+4. **No rotation side effects.** An adapter must not rotate, retire or create
+   vault keys. Rotation is owner or vault automation work, never a call-time
+   repair.
+
+### 7.3 Migration from the unversioned draft
+
+The grammar did not change in this revision, so existing references stay valid
+and no card needs re-emitting:
+
+- **`?kid=` references keep pinning.** They now have a named retirement
+  behaviour: unknown or retired kids are refused by code, not re-pointed.
+- **Kid-less references are now formally rotation-transparent.** They already
+  resolved to the current slot; the rule is now written down.
+- **`?rot=` references keep working as hints.** Nothing is enforced on the
+  date; overdue rotation is reported by the vault, not by the card.
+- **If a manifest sets `rotation: "required"`**, every card binding for it must
+  now pin a `kid`. That field previously only had to be `optional` or
+  `required`; if it was set to `required` while bindings stayed kid-less, add
+  the kid or set it back to `optional` in the same owner-confirmed edit.
+  Setting `rotation` to `required` in a manifest does not change any card hash.
+
+No CARD.md grammar, canonicalization rule, tier view or hash input changed.
+
+
 ## 8. Error taxonomy
 
 Six codes. A caller branches on `code` and `retryable`, never on a vendor's
@@ -298,6 +376,8 @@ Rules:
 `conformance/providers/cases.json` is the contract. It holds:
 
 - credential references that must be accepted and rejected, with reasons;
+- rotation cases: `kid` selection, grace windows, named refusals, and
+  `credential_ref_format.rotation` binding rules (`rotation.json`);
 - one or more cases per normalized error code, with expected `code` and
   `retryable`;
 - valid and invalid provider manifests;

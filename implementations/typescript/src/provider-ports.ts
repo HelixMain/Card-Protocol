@@ -700,3 +700,197 @@ export function selectProvider(
     },
   };
 }
+/* ------------------------------------------------------------------------- *
+ * Credential rotation (provider-ports-0.2 §7.1)
+ *
+ * A reference may pin a key id (`kid`) and may carry a rotation hint (`rot`).
+ * Neither is a secret. Resolution is a pre-flight decision made against the
+ * vault's slot state, never against the vendor: the adapter only ever receives
+ * a resolved handle from the vault. Refusals are named here so a caller can
+ * tell "unknown key" from "retired key" without reading a vendor message, and
+ * each maps onto one of the six normalized provider codes, so the taxonomy
+ * stays six codes wide.
+ * ------------------------------------------------------------------------- */
+
+export type RotationRefusalCode =
+  | "ROTATION_MALFORMED"
+  | "ROTATION_UNKNOWN_KID"
+  | "ROTATION_RETIRED_KID"
+  | "ROTATION_OVERLAP"
+  | "ROTATION_NO_ACTIVE_KEY";
+
+/** A rotation refusal still reports a normalized provider code. */
+export const ROTATION_PORT_CODE: Record<RotationRefusalCode, NormalizedErrorCode> = {
+  ROTATION_MALFORMED: "PORT_INVALID_INPUT",
+  ROTATION_UNKNOWN_KID: "PORT_AUTH_FAILED",
+  ROTATION_RETIRED_KID: "PORT_AUTH_FAILED",
+  ROTATION_OVERLAP: "PORT_AUTH_FAILED",
+  ROTATION_NO_ACTIVE_KEY: "PORT_AUTH_FAILED",
+};
+
+export interface CredentialRefParts {
+  scope: string;
+  provider_id: string;
+  slot: string;
+  kid?: number;
+  rot?: string;
+}
+
+export type VaultKeyState = "active" | "grace" | "retired";
+
+export interface VaultKey {
+  kid: number;
+  state: VaultKeyState;
+  grace_until?: string;
+}
+
+export interface VaultSlot {
+  keys: VaultKey[];
+}
+
+export interface RotationResult {
+  ok: boolean;
+  kid?: number;
+  pinned?: boolean;
+  grace?: boolean;
+  rot?: string | null;
+  code?: RotationRefusalCode;
+  port_code?: NormalizedErrorCode;
+  retryable?: boolean;
+  detail?: string;
+}
+
+const ISO_DATE_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+const KID_STATE = new Set(["active", "grace", "retired"]);
+
+function rotationRefusal(code: RotationRefusalCode, detail: string): RotationResult {
+  return {
+    ok: false,
+    code,
+    port_code: ROTATION_PORT_CODE[code],
+    retryable: false,
+    detail,
+  };
+}
+
+/** Split a grammar-valid reference. Returns null instead of repairing it. */
+export function parseCredentialRef(ref: unknown): CredentialRefParts | null {
+  if (typeof ref !== "string" || !CRED_REF_RE.test(ref)) return null;
+  const body = ref.slice("cred://".length);
+  const q = body.indexOf("?");
+  const pathPart = q < 0 ? body : body.slice(0, q);
+  const query = q < 0 ? "" : body.slice(q + 1);
+  const [scope, provider_id, slot] = pathPart.split("/");
+  const parts: CredentialRefParts = { scope, provider_id, slot };
+  if (query) {
+    for (const pair of query.split("&")) {
+      const [key, value] = pair.split("=");
+      if (key === "kid") parts.kid = Number(value);
+      else if (key === "rot") parts.rot = value;
+    }
+  }
+  return parts;
+}
+
+/**
+ * Resolve a reference against one vault slot. `now` is an ISO date; a grace
+ * window is open through the end of its `grace_until` date (inclusive), so the
+ * answer does not depend on a clock timezone.
+ *
+ * Only `kid` selects a key. `rot` is an owner hint the vault reads; it never
+ * selects a kid and never proves that a rotation happened.
+ */
+export function resolveCredentialRotation(
+  ref: unknown,
+  slot: VaultSlot | unknown,
+  now: string
+): RotationResult {
+  const parts = parseCredentialRef(ref);
+  if (!parts) {
+    return rotationRefusal(
+      "ROTATION_MALFORMED",
+      "credential reference is malformed; a rotation marker must be ?kid=<int> or ?rot=<YYYY-MM-DD>"
+    );
+  }
+  if (typeof now !== "string" || !ISO_DATE_RE.test(now)) {
+    return rotationRefusal("ROTATION_MALFORMED", "now must be an ISO date (YYYY-MM-DD)");
+  }
+  if (!slot || typeof slot !== "object" || !Array.isArray((slot as VaultSlot).keys)) {
+    return rotationRefusal("ROTATION_MALFORMED", "vault slot state must be an object with a keys array");
+  }
+  const keys = (slot as VaultSlot).keys;
+  if (keys.length === 0) {
+    return rotationRefusal("ROTATION_NO_ACTIVE_KEY", "vault slot has no keys");
+  }
+  const seen = new Set<number>();
+  let active = 0;
+  let graceKeys = 0;
+  for (const key of keys) {
+    if (!key || typeof key !== "object" || !Number.isInteger(key.kid) || key.kid < 0) {
+      return rotationRefusal("ROTATION_MALFORMED", "vault slot contains a key without a non-negative integer kid");
+    }
+    if (!KID_STATE.has(key.state)) {
+      return rotationRefusal("ROTATION_MALFORMED", `vault kid ${key.kid} has an unknown state`);
+    }
+    if (seen.has(key.kid)) {
+      return rotationRefusal("ROTATION_OVERLAP", `vault kid ${key.kid} is listed twice`);
+    }
+    seen.add(key.kid);
+    if (key.state === "active") active += 1;
+    if (key.state === "grace") {
+      graceKeys += 1;
+      if (typeof key.grace_until !== "string" || !ISO_DATE_RE.test(key.grace_until)) {
+        return rotationRefusal("ROTATION_MALFORMED", `vault kid ${key.kid} is in grace without an ISO grace_until`);
+      }
+    }
+  }
+  if (active > 1) return rotationRefusal("ROTATION_OVERLAP", "vault slot has more than one active kid");
+  if (graceKeys > 1) return rotationRefusal("ROTATION_OVERLAP", "vault slot has more than one kid in grace");
+  if (active === 0) return rotationRefusal("ROTATION_NO_ACTIVE_KEY", "vault slot has no active kid");
+
+  const activeKey = keys.find((k) => k.state === "active")!;
+  const selected = parts.kid === undefined ? activeKey : keys.find((k) => k.kid === parts.kid);
+  if (!selected) {
+    return rotationRefusal("ROTATION_UNKNOWN_KID", `kid ${parts.kid} is not present in the vault slot`);
+  }
+  if (selected.state === "retired") {
+    return rotationRefusal("ROTATION_RETIRED_KID", `kid ${selected.kid} is retired; rotate the reference to the active kid`);
+  }
+  if (selected.state === "grace" && now > String(selected.grace_until)) {
+    return rotationRefusal(
+      "ROTATION_RETIRED_KID",
+      `kid ${selected.kid} is past its grace_until ${selected.grace_until}; rotation is complete`
+    );
+  }
+  return {
+    ok: true,
+    kid: selected.kid,
+    pinned: parts.kid !== undefined,
+    grace: selected.state === "grace",
+    rot: parts.rot ?? null,
+  };
+}
+
+/**
+ * Check one card binding against the manifest's rotation declaration.
+ * `rotation: "required"` means the binding must pin a `kid`; `optional`
+ * permits a kid-less reference, which resolves to the vault's active kid and
+ * therefore survives a vault rotation with no card edit.
+ */
+export function validateRotationBinding(ref: unknown, manifest: unknown): CheckResult {
+  const base = validateCredentialRef(ref);
+  const errors = [...base.errors];
+  if (!isPlainObject(manifest)) {
+    errors.push("manifest must be an object");
+    return { ok: false, errors };
+  }
+  const fmt = (manifest as any).credential_ref_format;
+  const rotation = isPlainObject(fmt) ? (fmt as any).rotation : undefined;
+  if (rotation === "required") {
+    const parts = parseCredentialRef(ref);
+    if (parts && parts.kid === undefined) {
+      errors.push("credential_ref_format.rotation is required: the binding must pin a kid");
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}

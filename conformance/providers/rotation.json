@@ -1,0 +1,506 @@
+{
+  "note": "Credential rotation conformance cases (provider-ports-0.2 section 7.1). Fake refs only, no real or realistic secrets. Both implementations run this file through conformance/check_provider_parity.py; the TypeScript suite asserts each expect block. 'expect' is a subset: every key shown must match, refusals also carry port_code and retryable, and detail is compared across implementations, not pinned here. Cases with ref_parts assemble the reference at run time, so no secret-shaped literal is committed and the secret scan needs no allow-list entry for this file.",
+  "cases": [
+    {
+      "name": "kid-less reference resolves the active kid",
+      "ref": "cred://org_demo0001/tts_acme/primary",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "kid": 1,
+        "pinned": false,
+        "grace": false,
+        "rot": null
+      }
+    },
+    {
+      "name": "pinned active kid resolves",
+      "ref": "cred://org_demo0001/tts_acme/primary?kid=1",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "kid": 1,
+        "pinned": true,
+        "grace": false
+      }
+    },
+    {
+      "name": "old kid still accepted inside the grace window",
+      "ref": "cred://org_demo0001/tts_acme/primary?kid=1",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "grace",
+            "grace_until": "2026-12-31"
+          },
+          {
+            "kid": 2,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "kid": 1,
+        "pinned": true,
+        "grace": true
+      }
+    },
+    {
+      "name": "grace_until is inclusive on its last day",
+      "ref": "cred://org_demo0001/tts_acme/primary?kid=1",
+      "now": "2026-12-31",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "grace",
+            "grace_until": "2026-12-31"
+          },
+          {
+            "kid": 2,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "kid": 1,
+        "grace": true
+      }
+    },
+    {
+      "name": "rotation completed: the old kid is refused the next day",
+      "ref": "cred://org_demo0001/tts_acme/primary?kid=1",
+      "now": "2027-01-01",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "grace",
+            "grace_until": "2026-12-31"
+          },
+          {
+            "kid": 2,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_RETIRED_KID",
+        "port_code": "PORT_AUTH_FAILED",
+        "retryable": false
+      }
+    },
+    {
+      "name": "explicitly retired kid is refused by name",
+      "ref": "cred://org_demo0001/tts_acme/primary?kid=1",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "retired"
+          },
+          {
+            "kid": 2,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_RETIRED_KID",
+        "port_code": "PORT_AUTH_FAILED",
+        "retryable": false
+      }
+    },
+    {
+      "name": "unknown kid is refused, not silently re-pointed to the active kid",
+      "ref": "cred://org_demo0001/tts_acme/primary?kid=7",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "retired"
+          },
+          {
+            "kid": 2,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_UNKNOWN_KID",
+        "port_code": "PORT_AUTH_FAILED",
+        "retryable": false
+      }
+    },
+    {
+      "name": "slot with no active kid is refused",
+      "ref": "cred://org_demo0001/tts_acme/primary",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "retired"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_NO_ACTIVE_KEY",
+        "port_code": "PORT_AUTH_FAILED",
+        "retryable": false
+      }
+    },
+    {
+      "name": "two active kids overlap",
+      "ref": "cred://org_demo0001/tts_acme/primary",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "active"
+          },
+          {
+            "kid": 2,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_OVERLAP",
+        "port_code": "PORT_AUTH_FAILED",
+        "retryable": false
+      }
+    },
+    {
+      "name": "duplicate kid in one slot overlaps",
+      "ref": "cred://org_demo0001/tts_acme/primary",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "active"
+          },
+          {
+            "kid": 1,
+            "state": "retired"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_OVERLAP",
+        "port_code": "PORT_AUTH_FAILED",
+        "retryable": false
+      }
+    },
+    {
+      "name": "two kids in grace overlap",
+      "ref": "cred://org_demo0001/tts_acme/primary",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "grace",
+            "grace_until": "2026-12-31"
+          },
+          {
+            "kid": 2,
+            "state": "grace",
+            "grace_until": "2027-01-31"
+          },
+          {
+            "kid": 3,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_OVERLAP",
+        "port_code": "PORT_AUTH_FAILED",
+        "retryable": false
+      }
+    },
+    {
+      "name": "malformed kid marker is refused",
+      "ref": "cred://org_demo0001/tts_acme/primary?kid=abc",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_MALFORMED",
+        "port_code": "PORT_INVALID_INPUT",
+        "retryable": false
+      }
+    },
+    {
+      "name": "malformed rot marker is refused",
+      "ref": "cred://org_demo0001/tts_acme/primary?rot=31-12-2026",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_MALFORMED",
+        "port_code": "PORT_INVALID_INPUT",
+        "retryable": false
+      }
+    },
+    {
+      "name": "a literal key in a rotation marker is refused",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_MALFORMED",
+        "port_code": "PORT_INVALID_INPUT",
+        "retryable": false
+      },
+      "ref_parts": [
+        "cred://org_demo0001/tts_acme/primary?kid=",
+        "sk",
+        "_",
+        "live",
+        "_",
+        "abcdef123456"
+      ]
+    },
+    {
+      "name": "rot is an owner hint and never selects a kid",
+      "ref": "cred://org_demo0001/tts_acme/primary?rot=2027-03-01",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "retired"
+          },
+          {
+            "kid": 2,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "kid": 2,
+        "pinned": false,
+        "grace": false,
+        "rot": "2027-03-01"
+      }
+    },
+    {
+      "name": "a past rot date does not refuse resolution",
+      "ref": "cred://org_demo0001/tts_acme/primary?rot=2026-01-01",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 4,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "kid": 4,
+        "rot": "2026-01-01"
+      }
+    },
+    {
+      "name": "bad now is a caller error",
+      "ref": "cred://org_demo0001/tts_acme/primary",
+      "now": "14 December 2026",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_MALFORMED",
+        "port_code": "PORT_INVALID_INPUT"
+      }
+    },
+    {
+      "name": "grace without a grace_until is malformed state",
+      "ref": "cred://org_demo0001/tts_acme/primary",
+      "now": "2026-12-14",
+      "slot": {
+        "keys": [
+          {
+            "kid": 1,
+            "state": "grace"
+          },
+          {
+            "kid": 2,
+            "state": "active"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "code": "ROTATION_MALFORMED"
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "name": "rotation optional accepts a kid-less reference",
+      "ref": "cred://org_demo0001/tts_acme/primary",
+      "manifest": {
+        "credential_ref_format": {
+          "rotation": "optional",
+          "scheme": "cred",
+          "version": 1
+        }
+      },
+      "expect": {
+        "ok": true,
+        "errors": []
+      }
+    },
+    {
+      "name": "rotation optional accepts a pinned reference",
+      "ref": "cred://org_demo0001/tts_acme/primary?kid=2",
+      "manifest": {
+        "credential_ref_format": {
+          "rotation": "optional",
+          "scheme": "cred",
+          "version": 1
+        }
+      },
+      "expect": {
+        "ok": true,
+        "errors": []
+      }
+    },
+    {
+      "name": "rotation required refuses a kid-less reference",
+      "ref": "cred://org_demo0001/tts_acme/primary",
+      "manifest": {
+        "credential_ref_format": {
+          "rotation": "required",
+          "scheme": "cred",
+          "version": 1
+        }
+      },
+      "expect": {
+        "ok": false,
+        "errors": [
+          "credential_ref_format.rotation is required: the binding must pin a kid"
+        ]
+      }
+    },
+    {
+      "name": "rotation required refuses a rot-only reference",
+      "ref": "cred://org_demo0001/tts_acme/primary?rot=2026-12-31",
+      "manifest": {
+        "credential_ref_format": {
+          "rotation": "required",
+          "scheme": "cred",
+          "version": 1
+        }
+      },
+      "expect": {
+        "ok": false,
+        "errors": [
+          "credential_ref_format.rotation is required: the binding must pin a kid"
+        ]
+      }
+    },
+    {
+      "name": "rotation required accepts a pinned reference",
+      "ref": "cred://org_demo0001/tts_acme/primary?kid=2",
+      "manifest": {
+        "credential_ref_format": {
+          "rotation": "required",
+          "scheme": "cred",
+          "version": 1
+        }
+      },
+      "expect": {
+        "ok": true,
+        "errors": []
+      }
+    },
+    {
+      "name": "a literal key is still refused before the rotation rule",
+      "manifest": {
+        "credential_ref_format": {
+          "rotation": "required",
+          "scheme": "cred",
+          "version": 1
+        }
+      },
+      "expect": {
+        "ok": false,
+        "errors": [
+          "credential_ref contains secret-like material (stripe-secret-key); a reference never carries a secret",
+          "credential_ref must match cred://<org|agent|user>_<id>/<provider-id>/<slot>[?kid=n|rot=YYYY-MM-DD]"
+        ]
+      },
+      "ref_parts": [
+        "cred://org_demo0001/tts_acme/primary?kid=",
+        "sk",
+        "_",
+        "live",
+        "_",
+        "abcdef123456"
+      ]
+    }
+  ]
+}

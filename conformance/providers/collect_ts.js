@@ -13,6 +13,7 @@
 const cases = require("./cases.json");
 const example = require("./manifest.example.json");
 const replacement = require("./replacement.json");
+const rotation = require("./rotation.json");
 const pp = require("../../implementations/typescript/dist/provider-ports.js");
 const { resolveCase, project } = require("./replacement_cases.js");
 
@@ -25,6 +26,10 @@ const manifestDocs = [
   example,
 ];
 const portsDocs = [...cases.ports.valid, ...cases.ports.invalid.map((c) => c.ports)];
+
+// Rotation cases may carry ref_parts instead of a literal ref, so a
+// secret-shaped negative case never appears as a literal in the fixture.
+const refOf = (c) => (c.ref !== undefined ? c.ref : (c.ref_parts || []).join(""));
 
 const probeStrings = [
   "sk-proj-abcdefghijklmnop1234",
@@ -44,6 +49,12 @@ const out = {
     ...cases.manifests.invalid.map((c) => pp.findSecretMaterial(c.manifest)),
   ],
   secretKinds: probeStrings.map((v) => pp.secretKind(v)),
+  rotation: rotation.cases.map((c) =>
+    pp.resolveCredentialRotation(refOf(c), c.slot, c.now)
+  ),
+  rotationBindings: rotation.bindings.map((c) =>
+    pp.validateRotationBinding(refOf(c), c.manifest)
+  ),
   replacement: replacement.cases.map((c) => {
     const { entries, manifests } = resolveCase(c, replacement);
     return project(pp.selectProvider(c.port, c.required, entries, manifests));

@@ -48,7 +48,8 @@
      "enum": [
       "optional",
       "required"
-     ]
+     ],
+     "description": "optional: kid-less references are accepted and resolve to the vault's active kid (rotation-transparent). required: every card binding must pin a kid, for adapters whose credential is a keyed pair. Declares shape only, never a value."
     },
     "scheme": {
      "const": "cred"

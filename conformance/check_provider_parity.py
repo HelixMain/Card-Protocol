@@ -23,6 +23,7 @@ CASES = ROOT / "conformance" / "providers" / "cases.json"
 COLLECT = ROOT / "conformance" / "providers" / "collect_ts.js"
 EXAMPLE = ROOT / "conformance" / "providers" / "manifest.example.json"
 REPLACEMENT = ROOT / "conformance" / "providers" / "replacement.json"
+ROTATION = ROOT / "conformance" / "providers" / "rotation.json"
 
 PROBE_STRINGS = [
     "sk-proj-abcdefghijklmnop1234",
@@ -84,6 +85,7 @@ def main() -> int:
     cases = json.loads(CASES.read_text())
     example = json.loads(EXAMPLE.read_text())
     replacement = json.loads(REPLACEMENT.read_text())
+    rotation = json.loads(ROTATION.read_text())
 
     subprocess.run(["npm", "run", "build"], cwd=TS, check=True, capture_output=True)
     proc = subprocess.run(
@@ -97,11 +99,17 @@ def main() -> int:
         manifest_contract_hash,
         normalize_provider_error,
         secret_kind,
+        resolve_credential_rotation,
         select_provider,
         validate_credential_ref,
         validate_ports,
         validate_provider_manifest,
+        validate_rotation_binding,
     )
+
+    def ref_of(case):
+        """Rotation fixtures may hold ref_parts, so no secret literal is committed."""
+        return case["ref"] if "ref" in case else "".join(case.get("ref_parts") or [])
 
     ref_values = [c["value"] for c in cases["credential_refs"]["valid"]] + [
         c["value"] for c in cases["credential_refs"]["invalid"]
@@ -128,6 +136,14 @@ def main() -> int:
             for c in cases["manifests"]["invalid"]
         ],
         "secretKinds": [secret_kind(v) for v in PROBE_STRINGS],
+        "rotation": [
+            resolve_credential_rotation(ref_of(c), c["slot"], c["now"])
+            for c in rotation["cases"]
+        ],
+        "rotationBindings": [
+            validate_rotation_binding(ref_of(c), c["manifest"])
+            for c in rotation["bindings"]
+        ],
         "replacement": [
             _project(
                 select_provider(
@@ -175,6 +191,27 @@ def main() -> int:
     ok &= section("error taxonomy (six codes)", py["errors"] == errors_expected)
     counts["errors"] = len(errors_expected)
 
+    rotation_ok = True
+    for case, got in zip(rotation["cases"], py["rotation"]):
+        expect = case["expect"]
+        for key, want in expect.items():
+            if got.get(key) != want:
+                rotation_ok = False
+                print(f"  rotation case '{case['name']}': {key} python={got.get(key)!r} expected={want!r}")
+        if expect.get("ok") is False:
+            rotation_ok &= got.get("retryable") is False
+            rotation_ok &= got.get("detail") not in (None, "")
+    ok &= section("credential rotation (resolve/refuse)", rotation_ok)
+    counts["rotation"] = len(rotation["cases"])
+
+    bindings_ok = True
+    for case, got in zip(rotation["bindings"], py["rotationBindings"]):
+        if got != case["expect"]:
+            bindings_ok = False
+            print(f"  binding case '{case['name']}': python={got!r} expected={case['expect']!r}")
+    ok &= section("rotation bindings (kid pinning)", bindings_ok)
+    counts["rotationBindings"] = len(rotation["bindings"])
+
     replacement_docs = json.loads(REPLACEMENT.read_text())
     replacement_ok = True
     for case, got in zip(replacement_docs["cases"], py["replacement"]):
@@ -203,6 +240,8 @@ def main() -> int:
         "manifests",
         "ports",
         "errors",
+        "rotation",
+        "rotationBindings",
         "replacement",
         "secretPaths",
         "secretKinds",

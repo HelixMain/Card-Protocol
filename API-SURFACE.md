@@ -28,6 +28,9 @@ in the hasher.
 | `validatePorts` | `implementations/typescript/src/provider-ports.ts:433` | Port names, binding shape, priority, pin format, capability refs | Whether an adapter is reachable now |
 | `selectProvider` | `implementations/typescript/src/provider-ports.ts:595` | Port and capability names, manifest resolution, contract pin, capability cover; refuses with a normalized code instead of degrading | Actually calling the provider |
 | `normalizeProviderError` | `implementations/typescript/src/provider-ports.ts:166` | Maps status and payload onto six codes, including `retryable` | Retry policy |
+| `parseCredentialRef` | `implementations/typescript/src/provider-ports.ts:777` | Splits a grammar-valid reference into scope, provider, slot, `kid`, `rot`; returns `null` instead of repairing it | Whether the vault slot holds that kid |
+| `resolveCredentialRotation` | `implementations/typescript/src/provider-ports.ts:803` | Reference shape, ISO `now`, slot state (one active kid, at most one in grace, no duplicates). Names five refusals, each mapped onto the six codes, and never re-points a retired kid | Whether the vault honours a rotation or a `rot` hint |
+| `validateRotationBinding` | `implementations/typescript/src/provider-ports.ts:880` | Credential-ref validity first (including the literal-key refusal), then the manifest's `credential_ref_format.rotation` rule | Vault slot state |
 | `canonical_json` | `implementations/python/canonical.py:52` | Same rules as `canonicalJson` | Same |
 | `canonical_hash` | `implementations/python/canonical.py:59` | Same as `cardHash` | Same |
 | `acting_hash` | `implementations/python/canonical.py:81` | Same as `actingHash` | Same |
@@ -38,6 +41,9 @@ in the hasher.
 | `validate_provider_manifest` | `implementations/python/provider_ports.py:288` | Same as `validateProviderManifest` | Same |
 | `validate_ports` | `implementations/python/provider_ports.py:419` | Same as `validatePorts` | Same |
 | `select_provider` | `implementations/python/provider_ports.py:566` | Same as `selectProvider` | Same |
+| `parse_credential_ref` | `implementations/python/provider_ports.py:720` | Same as `parseCredentialRef` | Same |
+| `resolve_credential_rotation` | `implementations/python/provider_ports.py:738` | Same as `resolveCredentialRotation` | Same |
+| `validate_rotation_binding` | `implementations/python/provider_ports.py:835` | Same as `validateRotationBinding` | Same |
 
 ## Executable entry points
 

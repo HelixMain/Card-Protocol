@@ -680,3 +680,171 @@ def select_provider(port, required_capabilities, entries, manifests):
             "message": "no usable provider (see reasons)",
         },
     }
+
+
+# --- Credential rotation (provider-ports-0.2 section 7.1) -------------------
+# Mirrors implementations/typescript/src/provider-ports.ts. A `kid` pins a key
+# id inside a vault slot; a `rot` date is an owner hint, never a selector. A
+# refusal is named and still maps onto one of the six provider codes.
+
+ROTATION_REFUSAL_CODES = (
+    "ROTATION_MALFORMED",
+    "ROTATION_UNKNOWN_KID",
+    "ROTATION_RETIRED_KID",
+    "ROTATION_OVERLAP",
+    "ROTATION_NO_ACTIVE_KEY",
+)
+
+ROTATION_PORT_CODE = {
+    "ROTATION_MALFORMED": "PORT_INVALID_INPUT",
+    "ROTATION_UNKNOWN_KID": "PORT_AUTH_FAILED",
+    "ROTATION_RETIRED_KID": "PORT_AUTH_FAILED",
+    "ROTATION_OVERLAP": "PORT_AUTH_FAILED",
+    "ROTATION_NO_ACTIVE_KEY": "PORT_AUTH_FAILED",
+}
+
+_ISO_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+_KID_STATES = frozenset(("active", "grace", "retired"))
+
+
+def _rotation_refusal(code, detail):
+    return {
+        "ok": False,
+        "code": code,
+        "port_code": ROTATION_PORT_CODE[code],
+        "retryable": False,
+        "detail": detail,
+    }
+
+
+def parse_credential_ref(ref):
+    """Split a grammar-valid reference; None instead of repairing it."""
+    if not isinstance(ref, str) or not _CRED_REF_RE.match(ref):
+        return None
+    body = ref[len("cred://"):]
+    path_part, _, query = body.partition("?")
+    scope, provider_id, slot = path_part.split("/")
+    parts = {"scope": scope, "provider_id": provider_id, "slot": slot}
+    if query:
+        for pair in query.split("&"):
+            key, _, value = pair.partition("=")
+            if key == "kid":
+                parts["kid"] = int(value)
+            elif key == "rot":
+                parts["rot"] = value
+    return parts
+
+
+def resolve_credential_rotation(ref, slot, now):
+    """Resolve a reference against one vault slot (grace_until inclusive)."""
+    parts = parse_credential_ref(ref)
+    if parts is None:
+        return _rotation_refusal(
+            "ROTATION_MALFORMED",
+            "credential reference is malformed; a rotation marker must be "
+            "?kid=<int> or ?rot=<YYYY-MM-DD>",
+        )
+    if not isinstance(now, str) or not _ISO_DATE_RE.match(now):
+        return _rotation_refusal(
+            "ROTATION_MALFORMED", "now must be an ISO date (YYYY-MM-DD)"
+        )
+    if not _is_obj(slot) or not isinstance(slot.get("keys"), list):
+        return _rotation_refusal(
+            "ROTATION_MALFORMED",
+            "vault slot state must be an object with a keys array",
+        )
+    keys = slot["keys"]
+    if len(keys) == 0:
+        return _rotation_refusal("ROTATION_NO_ACTIVE_KEY", "vault slot has no keys")
+    seen = set()
+    active = 0
+    grace_keys = 0
+    for key in keys:
+        if (
+            not _is_obj(key)
+            or not _is_int(key.get("kid"))
+            or key["kid"] < 0
+        ):
+            return _rotation_refusal(
+                "ROTATION_MALFORMED",
+                "vault slot contains a key without a non-negative integer kid",
+            )
+        if key.get("state") not in _KID_STATES:
+            return _rotation_refusal(
+                "ROTATION_MALFORMED",
+                f"vault kid {key['kid']} has an unknown state",
+            )
+        if key["kid"] in seen:
+            return _rotation_refusal(
+                "ROTATION_OVERLAP", f"vault kid {key['kid']} is listed twice"
+            )
+        seen.add(key["kid"])
+        if key["state"] == "active":
+            active += 1
+        if key["state"] == "grace":
+            grace_keys += 1
+            until = key.get("grace_until")
+            if not isinstance(until, str) or not _ISO_DATE_RE.match(until):
+                return _rotation_refusal(
+                    "ROTATION_MALFORMED",
+                    f"vault kid {key['kid']} is in grace without an ISO grace_until",
+                )
+    if active > 1:
+        return _rotation_refusal(
+            "ROTATION_OVERLAP", "vault slot has more than one active kid"
+        )
+    if grace_keys > 1:
+        return _rotation_refusal(
+            "ROTATION_OVERLAP", "vault slot has more than one kid in grace"
+        )
+    if active == 0:
+        return _rotation_refusal(
+            "ROTATION_NO_ACTIVE_KEY", "vault slot has no active kid"
+        )
+
+    active_key = next(k for k in keys if k["state"] == "active")
+    if "kid" not in parts:
+        selected = active_key
+    else:
+        selected = next((k for k in keys if k["kid"] == parts["kid"]), None)
+    if selected is None:
+        return _rotation_refusal(
+            "ROTATION_UNKNOWN_KID",
+            f"kid {parts['kid']} is not present in the vault slot",
+        )
+    if selected["state"] == "retired":
+        return _rotation_refusal(
+            "ROTATION_RETIRED_KID",
+            f"kid {selected['kid']} is retired; rotate the reference to the active kid",
+        )
+    if selected["state"] == "grace" and now > str(selected["grace_until"]):
+        return _rotation_refusal(
+            "ROTATION_RETIRED_KID",
+            f"kid {selected['kid']} is past its grace_until "
+            f"{selected['grace_until']}; rotation is complete",
+        )
+    return {
+        "ok": True,
+        "kid": selected["kid"],
+        "pinned": "kid" in parts,
+        "grace": selected["state"] == "grace",
+        "rot": parts.get("rot"),
+    }
+
+
+def validate_rotation_binding(ref, manifest):
+    """Card binding vs manifest credential_ref_format.rotation."""
+    base = validate_credential_ref(ref)
+    errors = list(base["errors"])
+    if not _is_obj(manifest):
+        errors.append("manifest must be an object")
+        return {"ok": False, "errors": errors}
+    fmt = manifest.get("credential_ref_format")
+    rotation = fmt.get("rotation") if _is_obj(fmt) else None
+    if rotation == "required":
+        parts = parse_credential_ref(ref)
+        if parts is not None and "kid" not in parts:
+            errors.append(
+                "credential_ref_format.rotation is required: the binding must pin a kid"
+            )
+    return {"ok": not errors, "errors": errors}
